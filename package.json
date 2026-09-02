@@ -1,0 +1,42 @@
+{
+  "name": "niveshghar",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "check-types": "turbo run check-types",
+    "dev:native": "turbo run dev -F native --",
+    "dev:web": "turbo run dev -F web --",
+    "dev:server": "turbo run dev -F server --",
+    "db:push": "turbo run db:push -F @niveshghar/db --",
+    "db:studio": "turbo run db:studio -F @niveshghar/db --",
+    "db:generate": "turbo run db:generate -F @niveshghar/db --",
+    "db:migrate": "turbo run db:migrate -F @niveshghar/db --",
+    "deploy:setup": "vercel link",
+    "dev:vercel": "vercel dev -L",
+    "env:preview": "tsx scripts/sync-vercel-env.ts preview",
+    "env:production": "tsx scripts/sync-vercel-env.ts production",
+    "deploy": "vercel deploy",
+    "deploy:prod": "vercel deploy --prod",
+    "deploy:check": "vercel deploy --dry"
+  },
+  "dependencies": {
+    "@niveshghar/env": "workspace:*",
+    "dotenv": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@niveshghar/config": "workspace:*",
+    "@types/node": "catalog:",
+    "tsx": "catalog:",
+    "turbo": "^2.10.12",
+    "typescript": "^6.0.3",
+    "vercel": "^58.1.0"
+  },
+  "packageManager": "pnpm@10.33.2"
+}

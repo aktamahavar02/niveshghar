@@ -1,0 +1,30 @@
+{
+  "name": "@niveshghar/api",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./src/index.ts"
+    },
+    "./*": {
+      "default": "./src/*.ts"
+    }
+  },
+  "scripts": {},
+  "dependencies": {
+    "@niveshghar/auth": "workspace:*",
+    "@niveshghar/db": "workspace:*",
+    "@niveshghar/env": "workspace:*",
+    "@trpc/client": "catalog:",
+    "@trpc/server": "catalog:",
+    "@types/pg": "catalog:",
+    "better-auth": "catalog:",
+    "dotenv": "catalog:",
+    "drizzle-orm": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@niveshghar/config": "workspace:*",
+    "@types/express": "catalog:",
+    "typescript": "^6.0.3"
+  }
+}

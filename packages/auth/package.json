@@ -1,0 +1,25 @@
+{
+  "name": "@niveshghar/auth",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./src/index.ts"
+    },
+    "./*": {
+      "default": "./src/*.ts"
+    }
+  },
+  "scripts": {},
+  "dependencies": {
+    "@better-auth/expo": "catalog:",
+    "@niveshghar/db": "workspace:*",
+    "@niveshghar/env": "workspace:*",
+    "better-auth": "catalog:",
+    "dotenv": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@niveshghar/config": "workspace:*",
+    "typescript": "^6.0.3"
+  }
+}
