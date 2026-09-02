@@ -1,130 +1,237 @@
-# niveshghar
+# NiveshGhar
 
-This project was created with [Better-T-Stack](https://github.com/AmanVarshney01/create-better-t-stack), a modern TypeScript stack that combines Next.js, Express, TRPC, and more.
+**Property intelligence for smarter real-estate decisions.**
 
-## Features
+NiveshGhar is a real-estate discovery and due-diligence platform, initially focused on Ahmedabad. It helps buyers and investors find nearby properties and evaluate them using verified project, developer, sales, legal, and RERA information—not just listing advertisements.
 
-- **TypeScript** - For type safety and improved developer experience
-- **Next.js** - Full-stack React framework
-- **React Native** - Build mobile apps using React
-- **Expo** - Tools for React Native development
-- **TailwindCSS** - Utility-first CSS for rapid UI development
-- **Shared UI package** - shadcn/ui primitives live in `packages/ui`
-- **Express** - Fast, unopinionated web framework
-- **tRPC** - End-to-end type-safe APIs
-- **Node.js** - Runtime environment
-- **Drizzle** - TypeScript-first ORM
-- **PostgreSQL** - Database engine
-- **Authentication** - Better-Auth
-- **Turborepo** - Optimized monorepo build system
+> **Know the project. Check the facts. Invest with confidence.**
 
-## Getting Started
+## What NiveshGhar aims to solve
 
-First, install the dependencies:
+Property information is usually fragmented across listing portals, government records, developer websites, brochures, and offline agents. NiveshGhar brings that information into one structured property profile so users can answer questions such as:
+
+- Which residential projects are available near me?
+- Is the project registered with RERA?
+- Who is the developer, and what is their delivery history?
+- How many units are registered, booked, sold, or available?
+- Are there complaints, legal cases, delays, or other warning signs?
+- How has the project's price changed over time?
+- What schools, hospitals, roads, transit options, and essential services are nearby?
+
+## Planned features
+
+### Property discovery
+
+- Map-based and location-based property search
+- Filters for budget, configuration, possession date, project status, and amenities
+- Nearby projects based on the user's current or selected location
+- Project comparison and saved properties
+
+### RERA intelligence
+
+- RERA registration and project status
+- Promoter and developer details
+- Approved plans, timelines, and declared inventory
+- Unit, booking, and sales information when available
+- Complaints, orders, legal cases, and project updates
+- Source links and last-updated timestamps for traceability
+
+### Decision support
+
+- Developer track record
+- Project risk flags and a transparent confidence score
+- Price history and locality-level comparisons
+- Construction and possession progress
+- Downloadable property due-diligence reports
+
+## Tech stack
+
+| Area | Technology |
+| --- | --- |
+| Web | Next.js |
+| Mobile | React Native (bare) |
+| API server | Express on Node.js |
+| End-to-end API | tRPC |
+| Authentication | Better Auth |
+| Database | PostgreSQL |
+| ORM | Drizzle ORM |
+| Database provider/setup | Prisma Postgres |
+| Monorepo | Turborepo |
+| Package manager | pnpm |
+| Deployment | Vercel |
+
+The project was bootstrapped with [Better-T-Stack](https://better-t-stack.dev/).
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20 or newer
+- pnpm
+- PostgreSQL or a Prisma Postgres database
+
+Enable pnpm through Corepack if it is not already installed:
 
 ```bash
+corepack enable
+corepack prepare pnpm@latest --activate
+```
+
+### Installation
+
+```bash
+git clone <your-repository-url>
+cd niveshghar
 pnpm install
 ```
 
-## Database Setup
+### Environment variables
 
-This project uses PostgreSQL with Drizzle ORM.
-
-1. Make sure you have a PostgreSQL database set up.
-2. Update your `apps/server/.env` file with your PostgreSQL connection details.
-
-3. Apply the schema to your database:
+Copy each provided example environment file and fill in the required values. At minimum, configure the database connection and authentication secrets.
 
 ```bash
-pnpm run db:push
+cp .env.example .env
 ```
 
-Then, run the development server:
+The exact location of environment files may differ by app or package. Check the generated `.env.example` files before starting the workspace.
+
+Never commit `.env` files or production credentials.
+
+### Database setup
+
+Run the database scripts defined in the root `package.json`. A typical local setup is:
 
 ```bash
-pnpm run dev
+pnpm db:push
+pnpm db:studio
 ```
 
-Open [http://localhost:3001](http://localhost:3001) in your browser to see the web application.
-Use the Expo Go app to run the mobile application.
-The API is running at [http://localhost:3000](http://localhost:3000).
+Use `pnpm run` to see the authoritative list of scripts generated for this repository.
 
-## UI Customization
+### Run locally
 
-React web apps in this stack share shadcn/ui primitives through `packages/ui`.
-
-- Change design tokens and global styles in `packages/ui/src/styles/globals.css`
-- Update shared primitives in `packages/ui/src/components/*`
-- Adjust shadcn aliases or style config in `packages/ui/components.json` and `apps/web/components.json`
-
-### Add more shared components
-
-Run this from the project root to add more primitives to the shared UI package:
+Start all development applications from the repository root:
 
 ```bash
-npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
+pnpm dev
 ```
 
-Import shared components like this:
+To run a single workspace, use its filtered script, for example:
 
-```tsx
-import { Button } from "@niveshghar/ui/components/button";
+```bash
+pnpm --filter web dev
+pnpm --filter server dev
 ```
 
-### Add app-specific blocks
+Workspace names can be confirmed in the individual `package.json` files.
 
-If you want to add app-specific blocks instead of shared primitives, run the shadcn CLI from `apps/web`.
+## Project structure
+
+The generated monorepo separates deployable apps from shared packages:
+
+```text
+niveshghar/
+├── apps/
+│   ├── web/          # Next.js application
+│   ├── native/       # React Native application
+│   └── server/       # Express API server
+├── packages/         # Shared API, database, auth, and configuration code
+├── turbo.json        # Turborepo task configuration
+├── pnpm-workspace.yaml
+└── package.json
+```
+
+Treat the generated repository as the source of truth if its folder names differ from this overview.
+
+## Useful commands
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start the development workspace |
+| `pnpm build` | Build all apps and packages |
+| `pnpm check` | Run configured code and type checks |
+| `pnpm db:push` | Apply the Drizzle schema to the database |
+| `pnpm db:studio` | Open the database management UI |
+
+## Initial domain model
+
+A practical first version can start with these entities:
+
+- `users` and `saved_properties`
+- `developers`
+- `projects`
+- `project_locations`
+- `rera_registrations`
+- `project_units` and `inventory_snapshots`
+- `legal_cases` and `rera_orders`
+- `construction_updates`
+- `price_snapshots`
+- `amenities` and `nearby_places`
+- `data_sources` and `source_sync_runs`
+
+Every imported fact should retain its source URL, retrieval time, and effective date. This is essential for auditability because RERA and project data can change.
+
+## Product roadmap
+
+### Phase 1 — Ahmedabad MVP
+
+- Search projects by name and locality
+- Map-based discovery
+- Project and developer profiles
+- Gujarat RERA data ingestion
+- Source-backed project facts
+- Save and compare projects
+
+### Phase 2 — Property intelligence
+
+- Developer delivery history
+- Legal and complaint tracking
+- Inventory and price snapshots
+- Construction progress
+- Explainable project risk indicators
+- Due-diligence reports
+
+### Phase 3 — Expansion
+
+- Gandhinagar and major Gujarat cities
+- Alerts for price, inventory, and RERA changes
+- Broader public-record integrations
+- Verified owner, broker, and developer workflows
+
+## Data and legal considerations
+
+NiveshGhar should clearly distinguish between official records, third-party information, user submissions, and inferred insights. Before collecting or republishing data:
+
+- Review the applicable RERA portal's terms and access restrictions.
+- Prefer official APIs, public datasets, or permitted exports over fragile scraping.
+- Preserve citations and timestamps for every material claim.
+- Avoid presenting estimates as verified government facts.
+- Provide correction and dispute mechanisms for developers and users.
+- Review privacy, data-protection, mapping, and real-estate advertising requirements before production launch.
+
+NiveshGhar is intended to support research and due diligence. It should not claim to replace legal, financial, or property-title advice.
 
 ## Deployment
 
-### Vercel Services
+The web and server targets are configured for Vercel by the selected Better-T-Stack options. Before deployment:
 
-- Target: web + server
-- Config: `vercel.json`
-- Link the project first: pnpm run deploy:setup
-- Local Vercel dev: pnpm run dev:vercel
-- Sync preview env: pnpm run env:preview
-- Sync production env: pnpm run env:production
-- Dry-run check (no upload): pnpm run deploy:check
-- Preview deploy: pnpm run deploy
-- Production deploy: pnpm run deploy:prod
-- Web requests under `/api/*` route to the server service and are rewritten before reaching the backend.
-  Vercel Services share project environment variables, but deploys do not upload local `.env` files automatically. Link the project with `vercel link`, then run the env sync command before your first deploy (otherwise the deployment starts with no env vars), or pass one-off envs with `vercel deploy -e KEY=value`.
-  Pass Vercel CLI flags to the env sync command directly, for example: `pnpm run env:production --scope your-team`.
+1. Provision the production PostgreSQL database.
+2. Configure production environment variables in Vercel.
+3. Apply the production database schema.
+4. Configure trusted authentication origins and callback URLs.
+5. Build and test the complete monorepo.
 
-For more details, see the guide on [Deploying to Vercel](https://www.better-t-stack.dev/docs/guides/vercel).
-
-## Project Structure
-
-```
-niveshghar/
-├── apps/
-│   ├── web/         # Frontend application (Next.js)
-│   ├── native/      # Mobile application (React Native, Expo)
-│   └── server/      # Backend API (Express, TRPC)
-├── packages/
-│   ├── ui/          # Shared shadcn/ui components and styles
-│   ├── api/         # API layer / business logic
-│   ├── auth/        # Authentication configuration & logic
-│   └── db/          # Database schema & queries
+```bash
+pnpm build
 ```
 
-## Available Scripts
+## Contributing
 
-- `pnpm run dev`: Start all applications in development mode
-- `pnpm run build`: Build all applications
-- `pnpm run dev:web`: Start only the web application
-- `pnpm run dev:server`: Start only the server
-- `pnpm run check-types`: Check TypeScript types across all apps
-- `pnpm run dev:native`: Start the React Native/Expo development server
-- `pnpm run db:push`: Push schema changes to database
-- `pnpm run db:generate`: Generate database client/types
-- `pnpm run db:migrate`: Run database migrations
-- `pnpm run db:studio`: Open database studio UI
-- `pnpm run deploy:setup`: Link this repo to a Vercel project (first-time setup)
-- `pnpm run dev:vercel`: Run the Vercel Services dev environment locally
-- `pnpm run env:preview`: Sync local env files to the Vercel preview environment
-- `pnpm run env:production`: Sync local env files to the Vercel production environment
-- `pnpm run deploy`: Create a Vercel preview deployment
-- `pnpm run deploy:prod`: Deploy to Vercel production
-- `pnpm run deploy:check`: Dry-run a deploy to preview framework detection and included files without uploading
+1. Create a branch from the main development branch.
+2. Keep changes focused and add tests where appropriate.
+3. Run the repository's checks before opening a pull request.
+4. Document database and environment-variable changes in the PR.
+
+## License
+
+This project is private and proprietary unless a license is added to the repository.
