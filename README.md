@@ -46,19 +46,19 @@ Property information is usually fragmented across listing portals, government re
 
 ## Tech stack
 
-| Area | Technology |
-| --- | --- |
-| Web | Next.js |
-| Mobile | React Native (bare) |
-| API server | Express on Node.js |
-| End-to-end API | tRPC |
-| Authentication | Better Auth |
-| Database | PostgreSQL |
-| ORM | Drizzle ORM |
-| Database provider/setup | Prisma Postgres |
-| Monorepo | Turborepo |
-| Package manager | pnpm |
-| Deployment | Vercel |
+| Area                    | Technology          |
+| ----------------------- | ------------------- |
+| Web                     | Next.js             |
+| Mobile                  | React Native (bare) |
+| API server              | Express on Node.js  |
+| End-to-end API          | tRPC                |
+| Authentication          | Better Auth         |
+| Database                | PostgreSQL          |
+| ORM                     | Drizzle ORM         |
+| Database provider/setup | Prisma Postgres     |
+| Monorepo                | Turborepo           |
+| Package manager         | pnpm                |
+| Deployment              | Vercel              |
 
 The project was bootstrapped with [Better-T-Stack](https://better-t-stack.dev/).
 
@@ -145,13 +145,13 @@ Treat the generated repository as the source of truth if its folder names differ
 
 ## Useful commands
 
-| Command | Purpose |
-| --- | --- |
-| `pnpm dev` | Start the development workspace |
-| `pnpm build` | Build all apps and packages |
-| `pnpm check` | Run configured code and type checks |
-| `pnpm db:push` | Apply the Drizzle schema to the database |
-| `pnpm db:studio` | Open the database management UI |
+| Command          | Purpose                                  |
+| ---------------- | ---------------------------------------- |
+| `pnpm dev`       | Start the development workspace          |
+| `pnpm build`     | Build all apps and packages              |
+| `pnpm check`     | Run configured code and type checks      |
+| `pnpm db:push`   | Apply the Drizzle schema to the database |
+| `pnpm db:studio` | Open the database management UI          |
 
 ## Initial domain model
 
@@ -235,3 +235,12 @@ pnpm build
 ## License
 
 This project is private and proprietary unless a license is added to the repository.
+
+```mermaid
+pie title July 2026 Time Allocation
+    "Feature Development" : 48
+    "Bug Fixes & Stability" : 27
+    "Integrations & APIs" : 15
+    "Planning & Technical Leadership" : 5
+    "Code Reviews & Collaboration" : 5
+```

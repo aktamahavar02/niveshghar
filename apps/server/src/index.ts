@@ -1,11 +1,14 @@
 import { createContext } from "@niveshghar/api/context";
 import { appRouter } from "@niveshghar/api/routers/index";
 import { auth } from "@niveshghar/auth";
+import { closeDb, verifyDbConnection } from "@niveshghar/db";
 import { env } from "@niveshghar/env/server";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { toNodeHandler } from "better-auth/node";
 import cors from "cors";
 import express from "express";
+
+const PORT = 3000;
 
 const app = express();
 
@@ -34,6 +37,20 @@ app.get("/", (_req, res) => {
   res.status(200).send("OK");
 });
 
-app.listen(3000, () => {
-  console.log("Server is running on http://localhost:3000");
-});
+async function start() {
+  try {
+    await verifyDbConnection();
+    console.log("Database connection established");
+  } catch (error) {
+    console.error("Failed to connect to the database. Server not started.");
+    console.error(error);
+    await closeDb().catch(() => {});
+    process.exit(1);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT}`);
+  });
+}
+
+start();
