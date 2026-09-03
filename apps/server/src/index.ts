@@ -5,12 +5,14 @@ import { closeDb, verifyDbConnection } from "@niveshghar/db";
 import { env } from "@niveshghar/env/server";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { toNodeHandler } from "better-auth/node";
+import { pathToFileURL } from "node:url";
+
 import cors from "cors";
-import express from "express";
+import express, { type Express } from "express";
 
 const PORT = 3000;
 
-const app = express();
+const app: Express = express();
 
 app.use(
   cors({
@@ -53,4 +55,18 @@ async function start() {
   });
 }
 
-start();
+// Only bind a port when this file is the process entrypoint (tsx in dev,
+// `node dist/index.mjs` in a long-lived deploy). Vercel's Express builder
+// imports the module instead and drives the default export per request, where
+// listening on a port and exiting the process both abort the invocation.
+const isEntrypoint = process.argv[1]
+  ? import.meta.url === pathToFileURL(process.argv[1]).href
+  : false;
+
+if (isEntrypoint) {
+  start();
+}
+
+// The Vercel builder requires a function or http server here, or the function
+// fails with "Invalid export found in module".
+export default app;
