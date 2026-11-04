@@ -13,7 +13,7 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
-import { colorFor, inrCompact, pricePerSqft } from "./constants";
+import { colorFor, type InventoryMap, inrCompact, pricePerSqft, soldPercent } from "./constants";
 import type { Property } from "./types";
 
 const AHMEDABAD: [number, number] = [23.0225, 72.5714];
@@ -56,11 +56,12 @@ type Hover = { p: Property; x: number; y: number };
 
 type Props = {
   properties: Property[];
+  inventory: InventoryMap;
   selected: Property | null;
   onSelect: (p: Property | null) => void;
 };
 
-export default function PropertyMap({ properties, selected, onSelect }: Props) {
+export default function PropertyMap({ properties, inventory, selected, onSelect }: Props) {
   const [hover, setHover] = useState<Hover | null>(null);
   const [view, setView] = useState<{ zoom: number; bounds: L.LatLngBounds | null }>({
     zoom: 12,
@@ -149,6 +150,12 @@ export default function PropertyMap({ properties, selected, onSelect }: Props) {
             <dt className="text-muted-foreground">Per sq ft</dt>
             <dd className="font-semibold">
               {pricePerSqft(hover.p) != null ? `≈ ₹${pricePerSqft(hover.p)!.toLocaleString("en-IN")}` : "—"}
+            </dd>
+            <dt className="text-muted-foreground">Units sold</dt>
+            <dd className="font-semibold">
+              {inventory[hover.p.id]
+                ? `${inventory[hover.p.id]!.booked}/${inventory[hover.p.id]!.total} (${soldPercent(inventory[hover.p.id])}%)`
+                : "—"}
             </dd>
           </dl>
           <p className="mt-1.5 text-xs text-muted-foreground">Click for full details</p>

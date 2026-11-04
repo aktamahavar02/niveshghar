@@ -1,4 +1,4 @@
-import type { Property } from "./types";
+import type { Inventory, Property } from "./types";
 
 export const TYPE_COLORS: Record<string, string> = {
   "Residential/Group Housing": "#2563eb",
@@ -45,7 +45,14 @@ export function pricePerSqft(p: Property): number | null {
   return Math.round((c1 + c2) / 2 / ((a1 + a2) / 2) / SQFT_PER_SQM);
 }
 
-export type SortKey = "relevance" | "cost-asc" | "cost-desc" | "ppsf-asc" | "ppsf-desc";
+export type SortKey =
+  | "relevance"
+  | "cost-asc"
+  | "cost-desc"
+  | "ppsf-asc"
+  | "ppsf-desc"
+  | "sold-desc"
+  | "sold-asc";
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: "relevance", label: "Default" },
@@ -53,12 +60,49 @@ export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: "cost-desc", label: "Cost: high to low" },
   { value: "ppsf-asc", label: "₹/sq ft: low to high" },
   { value: "ppsf-desc", label: "₹/sq ft: high to low" },
+  { value: "sold-desc", label: "Units sold: high to low" },
+  { value: "sold-asc", label: "Units sold: low to high" },
 ];
 
+export type InventoryMap = Record<string, Inventory>;
+
+/** Share of units booked, 0-100, or null when no inventory data or no units. */
+export function soldPercent(inv: Inventory | undefined): number | null {
+  if (!inv || inv.total <= 0) return null;
+  return Math.round((inv.booked / inv.total) * 100);
+}
+
+/** True when the project has unit data and no unbooked units are left. */
+export function isFullyBooked(inv: Inventory | undefined): boolean {
+  return !!inv && inv.total > 0 && inv.unbooked === 0;
+}
+
+/** "7 Jul 2025" */
+export function formatAsOf(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d!)).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Whole months between the ISO date and now. */
+export function monthsSince(iso: string, now = Date.now()): number {
+  return Math.max(0, Math.floor((now - new Date(iso).getTime()) / (30.44 * 24 * 3600 * 1000)));
+}
+
+export const STALE_AFTER_MONTHS = 12;
+
 /** Returns a sorted copy. Projects without the sort value always go last. */
-export function sortProperties(list: Property[], key: SortKey): Property[] {
+export function sortProperties(list: Property[], key: SortKey, inventory: InventoryMap): Property[] {
   if (key === "relevance") return list;
-  const by = key.startsWith("cost") ? startingCost : pricePerSqft;
+  const by: (p: Property) => number | null = key.startsWith("cost")
+    ? startingCost
+    : key.startsWith("ppsf")
+      ? pricePerSqft
+      : (p) => soldPercent(inventory[p.id]);
   const dir = key.endsWith("asc") ? 1 : -1;
   return [...list].sort((a, b) => {
     const x = by(a);

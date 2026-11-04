@@ -23,3 +23,17 @@ export type PropertyDataset = {
   queries: string[];
   projects: Property[];
 };
+
+export type Inventory = {
+  total: number;
+  booked: number;
+  unbooked: number;
+  /** ISO date (YYYY-MM-DD) of the promoter's latest quarterly filing, or null if unknown. */
+  asOf: string | null;
+  blocks: { name: string; booked: number; unbooked: number }[];
+};
+
+export type InventoryDataset = {
+  fetchedAt: string;
+  items: Record<string, Inventory>;
+};

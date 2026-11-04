@@ -20,6 +20,7 @@
     "deploy:setup": "vercel link",
     "dev:vercel": "vercel dev -L",
     "fetch:gujrera": "tsx scripts/fetch-gujrera.ts",
+    "fetch:gujrera:inventory": "tsx scripts/fetch-gujrera-inventory.ts",
     "env:preview": "tsx scripts/sync-vercel-env.ts preview",
     "env:production": "tsx scripts/sync-vercel-env.ts production",
     "deploy": "vercel deploy",

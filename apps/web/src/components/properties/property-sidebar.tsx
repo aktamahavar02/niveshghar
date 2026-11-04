@@ -2,6 +2,7 @@
 import { Badge } from "@niveshghar/ui/components/badge";
 import { Button } from "@niveshghar/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@niveshghar/ui/components/card";
+import { Checkbox } from "@niveshghar/ui/components/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@niveshghar/ui/components/empty";
 import {
   InputGroup,
@@ -17,6 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@niveshghar/ui/components/select";
+import { Progress, ProgressLabel, ProgressValue } from "@niveshghar/ui/components/progress";
+import { Label } from "@niveshghar/ui/components/label";
 import { ScrollArea } from "@niveshghar/ui/components/scroll-area";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
@@ -25,15 +28,20 @@ import { ArrowLeftIcon, ExternalLinkIcon, MapPinIcon, SearchIcon, XIcon } from "
 import {
   colorFor,
   colorForKey,
+  formatAsOf,
   inr,
+  type InventoryMap,
   inrCompact,
+  monthsSince,
   pricePerSqft,
   type SortKey,
+  soldPercent,
   SORT_OPTIONS,
+  STALE_AFTER_MONTHS,
   startingCost,
   TYPE_ORDER,
 } from "./constants";
-import type { Property } from "./types";
+import type { Inventory, Property } from "./types";
 
 const LIST_LIMIT = 100;
 
@@ -54,7 +62,73 @@ function range(a: number | null, b: number | null, fmt: (n: number | null) => st
   return a === b ? fmt(a) : `${fmt(a)} – ${fmt(b)}`;
 }
 
-function PropertyDetails({ p, onBack }: { p: Property; onBack: () => void }) {
+function UnitsCard({ inv }: { inv: Inventory | undefined }) {
+  if (!inv) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Units</CardTitle>
+          <CardDescription>
+            No unit data on GujRERA for this project. The promoter may not have filed a quarterly update.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+  const sold = soldPercent(inv) ?? 0;
+  const age = inv.asOf ? monthsSince(inv.asOf) : null;
+  const stale = age != null && age >= STALE_AFTER_MONTHS;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Units</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-1.5">
+          {inv.asOf ? `Updated on RERA: ${formatAsOf(inv.asOf)}` : "Update date not available"}
+          {stale && <Badge variant="destructive">{Math.floor(age! / 12)}+ yr old</Badge>}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <Progress value={sold}>
+          <ProgressLabel>{sold}% booked</ProgressLabel>
+          <ProgressValue>{() => `${inv.booked} of ${inv.total} units`}</ProgressValue>
+        </Progress>
+        <dl className="grid grid-cols-3 gap-4">
+          <Row label="Total">{inv.total}</Row>
+          <Row label="Booked">{inv.booked}</Row>
+          <Row label="Unbooked">{inv.unbooked}</Row>
+        </dl>
+        {inv.blocks.length > 1 && (
+          <>
+            <Separator />
+            <ul className="flex flex-col gap-1.5 text-sm">
+              {inv.blocks.map((b) => (
+                <li key={b.name} className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Block {b.name}</span>
+                  <span className="tabular-nums">
+                    {b.booked} booked · {b.unbooked} unbooked
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Booked units as reported by the promoter in their latest quarterly filing on GujRERA. Not live sales data.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PropertyDetails({
+  p,
+  inventory,
+  onBack,
+}: {
+  p: Property;
+  inventory: Inventory | undefined;
+  onBack: () => void;
+}) {
   const color = colorFor(p.projectType);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -109,6 +183,8 @@ function PropertyDetails({ p, onBack }: { p: Property; onBack: () => void }) {
               </dl>
             </CardContent>
           </Card>
+
+          <UnitsCard inv={inventory} />
 
           <Card>
             <CardHeader>
@@ -173,6 +249,10 @@ type Props = {
   onQueryChange: (q: string) => void;
   sort: SortKey;
   onSortChange: (s: SortKey) => void;
+  hideFullyBooked: boolean;
+  onHideFullyBookedChange: (v: boolean) => void;
+  fullyBookedCount: number;
+  inventory: InventoryMap;
   results: Property[];
   total: number;
   flaggedCount: number;
@@ -189,7 +269,7 @@ export default function PropertySidebar(props: Props) {
   return (
     <aside className="flex h-full w-96 max-w-[45%] shrink-0 flex-col border-r bg-background">
       {selected ? (
-        <PropertyDetails p={selected} onBack={() => props.onSelect(null)} />
+        <PropertyDetails p={selected} inventory={props.inventory[selected.id]} onBack={() => props.onSelect(null)} />
       ) : (
         <>
           <div className="flex flex-col gap-3 p-3">
@@ -231,6 +311,15 @@ export default function PropertySidebar(props: Props) {
                 );
               })}
             </div>
+
+            <Label className="flex items-center gap-2 text-sm font-normal">
+              <Checkbox
+                checked={props.hideFullyBooked}
+                onCheckedChange={(v) => props.onHideFullyBookedChange(v === true)}
+              />
+              Hide fully booked projects
+              <span className="text-muted-foreground">{props.fullyBookedCount}</span>
+            </Label>
 
             <Select
               value={props.sort}
@@ -300,6 +389,9 @@ export default function PropertySidebar(props: Props) {
                               ? inrCompact(p.costRange[0])
                               : `${inrCompact(startingCost(p))} – ${inrCompact(Math.max(...p.costRange.map((c) => c ?? 0)))}`}
                         </Badge>
+                        {soldPercent(props.inventory[p.id]) != null && (
+                          <Badge variant="outline">{soldPercent(props.inventory[p.id])}% sold</Badge>
+                        )}
                         {pricePerSqft(p) != null && (
                           <Badge variant="outline">₹{pricePerSqft(p)!.toLocaleString("en-IN")}/sq ft</Badge>
                         )}
