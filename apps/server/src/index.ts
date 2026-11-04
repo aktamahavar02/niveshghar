@@ -19,7 +19,10 @@ app.use(
   cors({
     // Outside production, also allow the local web app (localhost / 127.0.0.1 on any port).
     origin: (origin, callback) => {
-      const local = env.NODE_ENV !== "production" && !!origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      const local =
+        env.NODE_ENV !== "production" &&
+        !!origin &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
       callback(null, local ? origin : env.CORS_ORIGIN);
     },
     methods: ["GET", "POST", "OPTIONS"],
@@ -33,8 +36,10 @@ app.use(compression());
 
 app.all("/api/auth{/*path}", toNodeHandler(auth));
 
+// On Vercel the request can arrive with or without the /api prefix (the path-strip transform in
+// vercel.json is not applied reliably), so serve tRPC on both.
 app.use(
-  "/trpc",
+  ["/trpc", "/api/trpc"],
   createExpressMiddleware({
     router: appRouter,
     createContext,
@@ -43,7 +48,7 @@ app.use(
 
 app.use(express.json());
 
-app.get("/", (_req, res) => {
+app.get(["/", "/api"], (_req, res) => {
   res.status(200).send("OK");
 });
 
