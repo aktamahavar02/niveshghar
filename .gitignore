@@ -56,3 +56,6 @@ coverage
 .cache
 tmp
 temp
+
+# Raw GujRERA API dumps (regenerate with pnpm fetch:gujrera)
+data/gujrera/raw
