@@ -1,25 +1,28 @@
 "use client";
 import { Button } from "@niveshghar/ui/components/button";
-import { PanelLeftIcon } from "lucide-react";
+import { Loader2Icon, PanelLeftIcon } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import {
-  type InventoryMap,
-  isFullyBooked,
-  isRecent,
-  type Recency,
-  type SortKey,
-  sortProperties,
-  typeKey,
-} from "./constants";
+import { trpc } from "@/utils/trpc";
+
+import { type Recency, type SortKey, sortProperties } from "./constants";
 import PropertyMap from "./property-map";
 import PropertySidebar from "./property-sidebar";
-import type { InventoryDataset, Property, PropertyDataset } from "./types";
+import type { Property } from "./types";
+
+type View = { zoom: number; bbox: { south: number; north: number; west: number; east: number } };
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
+}
 
 export default function PropertyExplorer() {
-  const [data, setData] = useState<PropertyDataset | null>(null);
-  const [inventory, setInventory] = useState<InventoryMap>({});
-  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Property | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -27,43 +30,32 @@ export default function PropertyExplorer() {
   const [recency, setRecency] = useState<Recency>("all");
   const [sort, setSort] = useState<SortKey>("relevance");
   const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<View | null>(null);
 
-  useEffect(() => {
-    fetch("/data/ahmedabad-projects.json")
-      .then((r) =>
-        r.ok
-          ? (r.json() as Promise<PropertyDataset>)
-          : Promise.reject(new Error(`HTTP ${r.status}`)),
-      )
-      .then(setData)
-      .catch((e: Error) => setError(e.message));
-    // Optional: the map works without it, units just show as "not available".
-    fetch("/data/ahmedabad-inventory.json")
-      .then((r) => (r.ok ? (r.json() as Promise<InventoryDataset>) : null))
-      .then((d) => d && setInventory(d.items))
-      .catch(() => {});
-  }, []);
+  // The server only sends what is in the map view (or matches the search), so ask again when it changes.
+  const debouncedView = useDebounced(view, 300);
+  const debouncedQuery = useDebounced(query.trim(), 250);
+  const search = useQuery({
+    ...trpc.rera.search.queryOptions({
+      bbox: debouncedView?.bbox,
+      query: debouncedQuery || undefined,
+      zoom: debouncedView?.zoom ?? 14,
+      hiddenTypes: [...hiddenTypes].sort(),
+      hideFullyBooked,
+      recentOnly: recency === "recent",
+    }),
+    enabled: !!debouncedView,
+    placeholderData: keepPreviousData, // keep the old markers on screen while the next view loads
+    staleTime: 60_000,
+  });
+  const data = search.data;
+  // Also true during the short debounce after the map moves, so feedback is instant.
+  const updating = !!view && (search.isFetching || view !== debouncedView || query.trim() !== debouncedQuery);
+  const inventory = data?.inventory ?? {};
+  const error = search.error ? search.error.message : null;
 
-  const all = data?.projects ?? [];
-  const mappable = all.filter((p) => !p.badCoordinates);
-
-  const counts = new Map<string, number>();
-  for (const p of mappable)
-    counts.set(typeKey(p), (counts.get(typeKey(p)) ?? 0) + 1);
-
-  const q = query.trim().toLowerCase();
-  const filtered = mappable.filter(
-    (p) =>
-      !hiddenTypes.has(typeKey(p)) &&
-      !(hideFullyBooked && isFullyBooked(inventory[p.id])) &&
-      !(recency === "recent" && !isRecent(inventory[p.id])) &&
-      (!q ||
-        [p.name, p.promoter, p.address, p.regNo].some((f) =>
-          f?.toLowerCase().includes(q),
-        )),
-  );
-
-  const results = sortProperties(filtered, sort, inventory);
+  const results = sortProperties(data?.markers ?? [], sort, inventory);
+  const counts = new Map(Object.entries(data?.counts.byType ?? {}));
 
   // Selecting a project (e.g. clicking the map) re-opens the sidebar so its details are visible.
   const select = (p: Property | null) => {
@@ -82,23 +74,22 @@ export default function PropertyExplorer() {
     <div className="flex h-full w-full">
       <PropertySidebar
         loading={!data && !error}
+        fetching={updating}
         error={error}
         query={query}
         onQueryChange={setQuery}
         sort={sort}
         recency={recency}
         onRecencyChange={setRecency}
-        recentCount={mappable.filter((p) => isRecent(inventory[p.id])).length}
+        recentCount={data?.counts.recent ?? 0}
         hideFullyBooked={hideFullyBooked}
         onHideFullyBookedChange={setHideFullyBooked}
-        fullyBookedCount={
-          mappable.filter((p) => isFullyBooked(inventory[p.id])).length
-        }
+        fullyBookedCount={data?.counts.fullyBooked ?? 0}
         inventory={inventory}
         onSortChange={setSort}
         results={results}
-        total={mappable.length}
-        flaggedCount={all.length - mappable.length}
+        total={data?.counts.total ?? 0}
+        flaggedCount={data?.flagged ?? 0}
         counts={counts}
         hiddenTypes={hiddenTypes}
         onToggleType={toggleType}
@@ -109,10 +100,22 @@ export default function PropertyExplorer() {
       <div className="relative min-w-0 flex-1">
         <PropertyMap
           properties={results}
+          polygons={data?.polygons ?? {}}
           inventory={inventory}
+          onViewChange={setView}
           selected={selected}
           onSelect={select}
         />
+        {updating && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute top-3 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-2 border bg-background px-3 py-1.5 text-xs shadow-md"
+          >
+            <Loader2Icon className="size-3.5 animate-spin" />
+            {data ? "Updating projects…" : "Loading projects…"}
+          </div>
+        )}
         {/* Tab attached to the sidebar's right edge; same surface colors as the sidebar. */}
         <Button
           variant="outline"

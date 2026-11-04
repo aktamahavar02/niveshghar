@@ -1,0 +1,366 @@
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/pg-core";
+
+/**
+ * GujRERA project data (Ahmedabad / Gandhinagar). Ids are GujRERA's own ids.
+ * Money is INR, areas are m². Only the server talks to GujRERA; these tables are its cache.
+ * No allottee names, KYC, unit prices or personal contact data are stored.
+ */
+
+const money = (name: string) => numeric(name, { precision: 14, scale: 0, mode: "number" });
+const area = (name: string) => numeric(name, { precision: 12, scale: 2, mode: "number" });
+const pctCol = (name: string) => numeric(name, { precision: 6, scale: 2, mode: "number" });
+const stamp = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+export const promoter = pgTable(
+  "promoter",
+  {
+    id: integer("id").primaryKey(), // GujRERA promoterId
+    name: varchar("name").notNull(),
+    type: varchar("type"),
+    address: text("address"),
+    pinCode: varchar("pin_code", { length: 6 }),
+    incorporatedOn: date("incorporated_on"),
+    registeredOn: date("registered_on"),
+    status: varchar("status"),
+    fetchedAt: stamp("fetched_at").notNull().defaultNow(),
+  },
+  (t) => [index("promoter_name_idx").on(t.name)],
+);
+
+export const promoterPartner = pgTable(
+  "promoter_partner",
+  {
+    id: serial("id").primaryKey(),
+    promoterId: integer("promoter_id")
+      .notNull()
+      .references(() => promoter.id, { onDelete: "cascade" }),
+    name: varchar("name").notNull(),
+    isSignatory: boolean("is_signatory").notNull().default(false),
+  },
+  (t) => [index("promoter_partner_promoter_idx").on(t.promoterId)],
+);
+
+export const previousProject = pgTable(
+  "previous_project",
+  {
+    id: serial("id").primaryKey(),
+    promoterId: integer("promoter_id")
+      .notNull()
+      .references(() => promoter.id, { onDelete: "cascade" }),
+    name: varchar("name").notNull(),
+    status: varchar("status"),
+    address: text("address"),
+  },
+  (t) => [index("previous_project_promoter_idx").on(t.promoterId)],
+);
+
+export const project = pgTable(
+  "project",
+  {
+    id: integer("id").primaryKey(), // GujRERA projRegId
+    promoterId: integer("promoter_id").references(() => promoter.id, { onDelete: "set null" }),
+    name: varchar("name").notNull(),
+    regNo: varchar("reg_no").notNull().unique(),
+    promoterName: varchar("promoter_name"),
+    promoterType: varchar("promoter_type"),
+    projectType: varchar("project_type"),
+    status: varchar("status"),
+    description: text("description"),
+    address: text("address"),
+    pinCode: varchar("pin_code", { length: 6 }),
+    district: varchar("district"),
+    lat: numeric("lat", { precision: 9, scale: 6, mode: "number" }),
+    lng: numeric("lng", { precision: 9, scale: 6, mode: "number" }),
+    badCoordinates: boolean("bad_coordinates").notNull().default(false),
+    polygon: jsonb("polygon").$type<[number, number][]>(),
+    registrationPeriod: varchar("registration_period"),
+    approvingAuthority: varchar("approving_authority"),
+    affordableHousing: boolean("affordable_housing"),
+    startDate: date("start_date"),
+    endDate: date("end_date"),
+    extendedEndDate: date("extended_end_date"),
+    approvedOn: date("approved_on"),
+    landAreaM2: area("land_area_m2"),
+    openAreaM2: area("open_area_m2"),
+    coveredAreaM2: area("covered_area_m2"),
+    totalCarpetAreaM2: area("total_carpet_area_m2"),
+    coveredParking: integer("covered_parking"),
+    blockCount: integer("block_count"),
+    landCost: money("land_cost"),
+    estimatedCost: money("estimated_cost"),
+    totalCost: money("total_cost"),
+    unitAreaMinM2: area("unit_area_min_m2"),
+    unitAreaMaxM2: area("unit_area_max_m2"),
+    unitCostMin: money("unit_cost_min"),
+    unitCostMax: money("unit_cost_max"),
+    coverImageUid: varchar("cover_image_uid"),
+    certificateUid: varchar("certificate_uid"),
+    formOneId: integer("form_one_id"),
+    formTwoId: integer("form_two_id"),
+    formThreeId: integer("form_three_id"),
+    // Latest progress scores (quarterly filings)
+    progressOverallPct: pctCol("progress_overall_pct"),
+    progressArchitectPct: pctCol("progress_architect_pct"),
+    progressEngineerPct: pctCol("progress_engineer_pct"),
+    timeElapsedPct: pctCol("time_elapsed_pct"),
+    progressLabel: varchar("progress_label"),
+    commonAmenitiesPct: pctCol("common_amenities_pct"),
+    // Engineer-certified spend (Form 2)
+    costEstimatedForm2: money("cost_estimated_form2"),
+    costIncurredForm2: money("cost_incurred_form2"),
+    costIncurredAsOf: date("cost_incurred_as_of"),
+    // Bank
+    collectionBankName: varchar("collection_bank_name"),
+    collectionBankBranch: varchar("collection_bank_branch"),
+    collectionBankIfsc: varchar("collection_bank_ifsc", { length: 11 }),
+    collectionAccountHolder: varchar("collection_account_holder"),
+    collectionAccountNo: varchar("collection_account_no"),
+    reraAccountDeposited: money("rera_account_deposited"),
+    reraAccountWithdrawn: money("rera_account_withdrawn"),
+    reraAccountBalance: money("rera_account_balance"),
+    reraAccountStatementTo: date("rera_account_statement_to"),
+    /** Search / list data refreshed (bulk fetch script). */
+    fetchedAt: stamp("fetched_at").notNull().defaultNow(),
+    /** Full project view (detail tabs) refreshed. Null = never fetched. The 24h cache keys off this. */
+    detailFetchedAt: stamp("detail_fetched_at"),
+  },
+  (t) => [
+    index("project_promoter_idx").on(t.promoterId),
+    index("project_type_idx").on(t.projectType),
+    index("project_geo_idx").on(t.lat, t.lng),
+  ],
+);
+
+export const projectBlock = pgTable(
+  "project_block",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    name: varchar("name").notNull(),
+    startDate: date("start_date"),
+    endDate: date("end_date"),
+    progressPct: pctCol("progress_pct"),
+  },
+  (t) => [uniqueIndex("project_block_name_uq").on(t.projectId, t.name)],
+);
+
+export const blockStage = pgTable(
+  "block_stage",
+  {
+    id: serial("id").primaryKey(),
+    blockId: integer("block_id")
+      .notNull()
+      .references(() => projectBlock.id, { onDelete: "cascade" }),
+    stage: varchar("stage").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    donePct: pctCol("done_pct").notNull(),
+    plannedStart: date("planned_start"),
+    plannedEnd: date("planned_end"),
+  },
+  (t) => [uniqueIndex("block_stage_uq").on(t.blockId, t.stage)],
+);
+
+export const projectAmenity = pgTable(
+  "project_amenity",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    amenity: varchar("amenity").notNull(),
+    donePct: pctCol("done_pct").notNull().default(0),
+  },
+  (t) => [uniqueIndex("project_amenity_uq").on(t.projectId, t.amenity)],
+);
+
+export const inventorySnapshot = pgTable(
+  "inventory_snapshot",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    /** Date of the promoter's quarterly filing this count comes from. */
+    asOf: date("as_of"),
+    total: integer("total").notNull(),
+    booked: integer("booked").notNull(),
+    unbooked: integer("unbooked").notNull(),
+    fetchedAt: stamp("fetched_at").notNull().defaultNow(),
+  },
+  (t) => [
+    // NULLS NOT DISTINCT so projects with an unknown filing date still upsert to one row
+    unique("inventory_snapshot_uq").on(t.projectId, t.asOf).nullsNotDistinct(),
+  ],
+);
+
+export const inventoryBlockSnapshot = pgTable(
+  "inventory_block_snapshot",
+  {
+    id: serial("id").primaryKey(),
+    snapshotId: integer("snapshot_id")
+      .notNull()
+      .references(() => inventorySnapshot.id, { onDelete: "cascade" }),
+    blockName: varchar("block_name").notNull(),
+    booked: integer("booked").notNull(),
+    unbooked: integer("unbooked").notNull(),
+  },
+  (t) => [uniqueIndex("inventory_block_snapshot_uq").on(t.snapshotId, t.blockName)],
+);
+
+export const progressPoint = pgTable(
+  "progress_point",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    label: varchar("label").notNull(), // "January 2024"
+    sortOrder: integer("sort_order").notNull().default(0),
+    progressPct: pctCol("progress_pct").notNull(),
+  },
+  (t) => [uniqueIndex("progress_point_uq").on(t.projectId, t.label)],
+);
+
+export const quarterFiling = pgTable(
+  "quarter_filing",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    quarter: varchar("quarter").notNull(), // Q-1 ... Q-E
+    sortOrder: integer("sort_order").notNull().default(0),
+    period: varchar("period"),
+    dueOn: date("due_on"),
+    submittedOn: date("submitted_on"),
+    /** Raw GujRERA status (SUBMITTED / INACTIVE / ...). Overdue and upcoming are derived at read time. */
+    rawStatus: varchar("raw_status"),
+  },
+  (t) => [uniqueIndex("quarter_filing_uq").on(t.projectId, t.quarter)],
+);
+
+export const annualFiling = pgTable(
+  "annual_filing",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    financialYear: varchar("financial_year").notNull(), // 2024-25
+    status: varchar("status"),
+    submittedOn: date("submitted_on"),
+    pdfUid: varchar("pdf_uid"),
+  },
+  (t) => [uniqueIndex("annual_filing_uq").on(t.projectId, t.financialYear)],
+);
+
+export const filingCertificate = pgTable(
+  "filing_certificate",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    type: varchar("type").notNull(), // Registration, Q-1, ...
+    sortOrder: integer("sort_order").notNull().default(0),
+    submittedOn: date("submitted_on"),
+    architectUid: varchar("architect_uid"),
+    engineerUid: varchar("engineer_uid"),
+    caUid: varchar("ca_uid"),
+    form8Uid: varchar("form8_uid"),
+  },
+  (t) => [uniqueIndex("filing_certificate_uq").on(t.projectId, t.type, t.sortOrder)],
+);
+
+export const projectDocument = pgTable(
+  "project_document",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    kind: varchar("kind").notNull(), // label, e.g. "Brochure"
+    fileUid: varchar("file_uid").notNull(),
+  },
+  (t) => [uniqueIndex("project_document_uq").on(t.projectId, t.fileUid)],
+);
+
+export const buildingUsePermission = pgTable(
+  "building_use_permission",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    blockName: varchar("block_name"),
+    issuedOn: date("issued_on"),
+    certNo: varchar("cert_no"),
+    fileUid: varchar("file_uid"),
+  },
+  (t) => [index("building_use_permission_project_idx").on(t.projectId)],
+);
+
+export const projectProfessional = pgTable(
+  "project_professional",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    role: varchar("role").notNull(), // architect | engineer | contractor | agent
+    name: varchar("name").notNull(),
+    licenceNo: varchar("licence_no"),
+    yearsExperience: varchar("years_experience"),
+    address: text("address"),
+  },
+  (t) => [index("project_professional_project_idx").on(t.projectId)],
+);
+
+/** Per-unit booking status (no allottee data). */
+export const projectUnit = pgTable(
+  "project_unit",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    block: varchar("block").notNull().default(""),
+    flat: varchar("flat").notNull(),
+    usage: varchar("usage"),
+    carpetM2: area("carpet_m2"),
+    extraM2: area("extra_m2"),
+    booked: boolean("booked").notNull(),
+    agreementDate: date("agreement_date"),
+  },
+  (t) => [uniqueIndex("project_unit_uq").on(t.projectId, t.block, t.flat)],
+);
+
+/** GujRERA file ids for project photos: cover image first (sort 0), then per-block site photos. */
+export const projectPhoto = pgTable(
+  "project_photo",
+  {
+    id: serial("id").primaryKey(),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    fileUid: varchar("file_uid").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [uniqueIndex("project_photo_uq").on(t.projectId, t.fileUid)],
+);

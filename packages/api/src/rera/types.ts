@@ -1,0 +1,160 @@
+/** DTOs shared by the server and the web app. Dates are ISO (YYYY-MM-DD) strings. */
+
+export type Property = {
+  id: number;
+  name: string;
+  regNo: string;
+  promoter: string | null;
+  promoterType: string | null;
+  projectType: string | null;
+  description: string | null;
+  address: string | null;
+  pinCode: string | null;
+  /** GujRERA file id of the project cover image, if any. */
+  imageUid: string | null;
+  period: string | null;
+  areaRange: [number | null, number | null];
+  costRange: [number | null, number | null];
+  lat: number;
+  lng: number;
+  badCoordinates: boolean;
+  polygon: [number, number][];
+  source: "gujrera";
+};
+
+export type Inventory = {
+  total: number;
+  booked: number;
+  unbooked: number;
+  /** ISO date of the promoter's latest quarterly filing, or null if unknown. */
+  asOf: string | null;
+  blocks: { name: string; booked: number; unbooked: number }[];
+};
+
+/** Lean project record for the map and sidebar list. Everything else loads on demand via `rera.detail`. */
+export type MapProject = {
+  id: number;
+  name: string;
+  promoter: string | null;
+  projectType: string | null;
+  address: string | null;
+  lat: number;
+  lng: number;
+  areaRange: [number | null, number | null];
+  costRange: [number | null, number | null];
+};
+
+export const KNOWN_TYPES = ["Residential/Group Housing", "Mixed Development", "Commercial", "Plotted Development"] as const;
+export const OTHER_TYPE = "Other";
+export const typeKey = (projectType: string | null) =>
+  projectType && (KNOWN_TYPES as readonly string[]).includes(projectType) ? projectType : OTHER_TYPE;
+
+/** "Recent" means the promoter's latest RERA filing is from 2025 or later. */
+export const RECENT_FROM = "2025-01-01";
+
+export type SearchInput = {
+  /** Map viewport. Ignored when `query` is set, so a search finds projects anywhere. */
+  bbox?: { south: number; north: number; west: number; east: number };
+  query?: string;
+  zoom: number;
+  hiddenTypes: string[];
+  hideFullyBooked: boolean;
+  recentOnly: boolean;
+};
+
+export type SearchResult = {
+  /** Projects matching every filter. */
+  markers: MapProject[];
+  /** Unit counts for the returned markers (block breakdown comes with `rera.detail`). */
+  inventory: Record<string, Inventory>;
+  /** Outlines for markers in the viewport, only when zoomed in far enough. */
+  polygons: Record<string, [number, number][]>;
+  /** Counts over the whole scope (viewport or search), before the type / booked / recent filters. */
+  counts: { total: number; byType: Record<string, number>; fullyBooked: number; recent: number };
+  /** Projects with unusable coordinates, never shown on the map. */
+  flagged: number;
+};
+
+export type Professional = { name: string; reg: string | null; years: string | null; address: string | null };
+export type Stage = { label: string; done: number; start: string | null; end: string | null };
+export type Amenity = { label: string; planned: boolean; done: number };
+export type QuarterStatus = "submitted" | "overdue" | "upcoming" | "skipped";
+export type Quarter = { name: string; period: string; due: string | null; submitted: string | null; status: QuarterStatus };
+export type Filing = {
+  type: string;
+  date: string | null;
+  architect: string | null;
+  engineer: string | null;
+  ca: string | null;
+  form8: string | null;
+};
+export type DocLink = { label: string; uid: string };
+export type UnitRow = {
+  block: string;
+  flat: string;
+  usage: string;
+  carpet: number | null;
+  extra: number | null;
+  booked: boolean;
+  agreementDate: string | null;
+};
+
+export type ProjectDetail = {
+  /** When the server last fetched this from GujRERA. */
+  fetchedAt: string;
+  info: { regNo: string; promoterType: string | null; pinCode: string | null; period: string | null; description: string | null };
+  /** Latest unit counts with the per-block breakdown. */
+  inventory: Inventory | null;
+  /** True when a refresh failed and this is an older saved copy. */
+  stale: boolean;
+  status: string | null;
+  authority: string | null;
+  approvedDate: string | null;
+  start: string | null;
+  end: string | null;
+  extendedEnd: string | null;
+  affordable: string | null;
+  blockCount: number | null;
+  land: { total: number | null; open: number | null; covered: number | null; carpet: number | null };
+  cost: { land: number | null; estimated: number | null; total: number | null };
+  coveredParking: number | null;
+  certificateUid: string | null;
+  amenities: Amenity[];
+  collectionBank: { bank: string; branch: string | null; ifsc: string | null; name: string | null; account: string | null } | null;
+  reraAccount: { deposit: number | null; withdrawal: number | null; balance: number | null; to: string | null } | null;
+  promoter: {
+    name: string | null;
+    type: string | null;
+    address: string | null;
+    incorporated: string | null;
+    registered: string | null;
+    status: string | null;
+    partners: string[];
+    signatory: string | null;
+  } | null;
+  architects: Professional[];
+  engineers: Professional[];
+  contractors: Professional[];
+  agents: Professional[];
+  previous: { name: string; status: string | null; address: string | null }[];
+  scores: {
+    overall: number | null;
+    architect: number | null;
+    engineer: number | null;
+    timeElapsed: number | null;
+    label: string | null;
+  } | null;
+  trend: { label: string; value: number }[];
+  blocks: { name: string; progress: number | null; start: string | null; end: string | null; stages: Stage[] }[];
+  commonProgress: number | null;
+  finance: { estimated: number; incurred: number; workDone: number | null; asOf: string | null } | null;
+  quarters: Quarter[];
+  status_rows: { type: string; number: string; date: string | null; status: string | null }[];
+  annual: { year: string; status: string | null; submittedOn: string | null; pdf: string | null }[];
+  filings: Filing[];
+  docs: DocLink[];
+  permissions: { block: string; date: string | null; number: string | null; pdf: string | null }[];
+  units: UnitRow[];
+  /** GujRERA file ids: cover image first, then per-block site photos. */
+  photos: string[];
+};

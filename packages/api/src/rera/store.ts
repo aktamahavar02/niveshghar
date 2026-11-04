@@ -1,0 +1,495 @@
+import { db } from "@niveshghar/db";
+import * as t from "@niveshghar/db/schema/rera";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+
+import type { DetailData } from "./detail-fetch";
+import type {
+  Inventory,
+  MapProject,
+  Professional,
+  Property,
+  ProjectDetail,
+  Quarter,
+  QuarterStatus,
+  SearchInput,
+} from "./types";
+
+type DbOrTx = typeof db;
+
+const chunk = <T>(arr: T[], n: number) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+
+/** Insert-or-update list-level project data. Detail columns are left untouched. */
+export async function upsertProjects(list: (Property & { district?: string })[]) {
+  const now = new Date();
+  for (const part of chunk(list, 300)) {
+    await db
+      .insert(t.project)
+      .values(
+        part.map((p) => ({
+          id: p.id,
+          name: p.name,
+          regNo: p.regNo,
+          promoterName: p.promoter,
+          promoterType: p.promoterType,
+          projectType: p.projectType,
+          description: p.description,
+          address: p.address,
+          pinCode: p.pinCode?.slice(0, 6) ?? null,
+          district: p.district ?? null,
+          lat: p.lat,
+          lng: p.lng,
+          badCoordinates: p.badCoordinates,
+          polygon: p.polygon,
+          registrationPeriod: p.period,
+          unitAreaMinM2: p.areaRange[0],
+          unitAreaMaxM2: p.areaRange[1],
+          unitCostMin: p.costRange[0],
+          unitCostMax: p.costRange[1],
+          coverImageUid: p.imageUid,
+          fetchedAt: now,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: t.project.id,
+        set: {
+          name: sql`excluded.name`,
+          regNo: sql`excluded.reg_no`,
+          promoterName: sql`excluded.promoter_name`,
+          promoterType: sql`excluded.promoter_type`,
+          projectType: sql`excluded.project_type`,
+          description: sql`excluded.description`,
+          address: sql`excluded.address`,
+          pinCode: sql`excluded.pin_code`,
+          district: sql`excluded.district`,
+          lat: sql`excluded.lat`,
+          lng: sql`excluded.lng`,
+          badCoordinates: sql`excluded.bad_coordinates`,
+          polygon: sql`excluded.polygon`,
+          registrationPeriod: sql`excluded.registration_period`,
+          unitAreaMinM2: sql`excluded.unit_area_min_m2`,
+          unitAreaMaxM2: sql`excluded.unit_area_max_m2`,
+          unitCostMin: sql`excluded.unit_cost_min`,
+          unitCostMax: sql`excluded.unit_cost_max`,
+          coverImageUid: sql`excluded.cover_image_uid`,
+          fetchedAt: sql`excluded.fetched_at`,
+        },
+      });
+  }
+}
+
+/** Append (or refresh) the inventory snapshot for the project's current filing date. */
+export async function upsertInventory(projectId: number, inv: Inventory, tx: DbOrTx = db) {
+  const [snap] = await tx
+    .insert(t.inventorySnapshot)
+    .values({ projectId, asOf: inv.asOf, total: inv.total, booked: inv.booked, unbooked: inv.unbooked })
+    .onConflictDoUpdate({
+      target: [t.inventorySnapshot.projectId, t.inventorySnapshot.asOf],
+      set: {
+        total: inv.total,
+        booked: inv.booked,
+        unbooked: inv.unbooked,
+        fetchedAt: new Date(),
+      },
+    })
+    .returning({ id: t.inventorySnapshot.id });
+  await tx.delete(t.inventoryBlockSnapshot).where(eq(t.inventoryBlockSnapshot.snapshotId, snap!.id));
+  if (inv.blocks.length) {
+    await tx
+      .insert(t.inventoryBlockSnapshot)
+      .values(inv.blocks.map((b) => ({ snapshotId: snap!.id, blockName: b.name, booked: b.booked, unbooked: b.unbooked })));
+  }
+}
+
+/** Replace all detail data for a project in one transaction and stamp `detail_fetched_at`. */
+export async function saveDetail(projectId: number, d: DetailData) {
+  await db.transaction(async (tx) => {
+    let promoterId: number | null = null;
+    if (d.promoter) {
+      const p = d.promoter;
+      promoterId = p.id;
+      await tx
+        .insert(t.promoter)
+        .values({
+          id: p.id,
+          name: p.name,
+          type: p.type,
+          address: p.address,
+          pinCode: p.pinCode?.slice(0, 6) ?? null,
+          incorporatedOn: p.incorporatedOn,
+          registeredOn: p.registeredOn,
+          status: p.status,
+        })
+        .onConflictDoUpdate({
+          target: t.promoter.id,
+          set: {
+            name: p.name,
+            type: p.type,
+            address: p.address,
+            pinCode: p.pinCode?.slice(0, 6) ?? null,
+            incorporatedOn: p.incorporatedOn,
+            registeredOn: p.registeredOn,
+            status: p.status,
+            fetchedAt: new Date(),
+          },
+        });
+      await tx.delete(t.promoterPartner).where(eq(t.promoterPartner.promoterId, p.id));
+      if (p.partners.length) {
+        await tx.insert(t.promoterPartner).values(p.partners.map((x) => ({ promoterId: p.id, ...x })));
+      }
+      await tx.delete(t.previousProject).where(eq(t.previousProject.promoterId, p.id));
+      if (d.previous.length) {
+        await tx.insert(t.previousProject).values(d.previous.map((x) => ({ promoterId: p.id, ...x })));
+      }
+    }
+
+    await tx
+      .update(t.project)
+      .set({ ...d.project, promoterId, detailFetchedAt: new Date() })
+      .where(eq(t.project.id, projectId));
+
+    // Blocks (stages cascade)
+    await tx.delete(t.projectBlock).where(eq(t.projectBlock.projectId, projectId));
+    for (const b of d.blocks) {
+      const [row] = await tx
+        .insert(t.projectBlock)
+        .values({ projectId, name: b.name, startDate: b.startDate, endDate: b.endDate, progressPct: b.progressPct })
+        .onConflictDoNothing()
+        .returning({ id: t.projectBlock.id });
+      if (row && b.stages.length) {
+        await tx.insert(t.blockStage).values(b.stages.map((s) => ({ blockId: row.id, ...s })));
+      }
+    }
+
+    const replace = async <T extends { projectId: number }>(table: any, rows: T[]) => {
+      await tx.delete(table).where(eq(table.projectId, projectId));
+      for (const part of chunk(rows, 500)) await tx.insert(table).values(part).onConflictDoNothing();
+    };
+    await replace(t.projectAmenity, d.amenities.map((x) => ({ projectId, ...x })));
+    await replace(t.progressPoint, d.trend.map((x) => ({ projectId, ...x })));
+    await replace(t.quarterFiling, d.quarters.map((x) => ({ projectId, ...x })));
+    await replace(t.annualFiling, d.annual.map((x) => ({ projectId, ...x })));
+    await replace(t.filingCertificate, d.certificates.map((x) => ({ projectId, ...x })));
+    await replace(t.projectDocument, d.docs.map((x) => ({ projectId, ...x })));
+    await replace(t.buildingUsePermission, d.permissions.map((x) => ({ projectId, ...x })));
+    await replace(t.projectProfessional, d.professionals.map((x) => ({ projectId, ...x })));
+    await replace(t.projectUnit, d.units.map((x) => ({ projectId, ...x })));
+    await replace(t.projectPhoto, d.photos.map((fileUid, i) => ({ projectId, fileUid, sortOrder: i })));
+
+    if (d.inventory) await upsertInventory(projectId, d.inventory, tx as unknown as DbOrTx);
+  });
+}
+
+const POLYGON_ZOOM = 14;
+const MAX_POLYGONS = 400;
+
+/** Escape LIKE wildcards in user text. */
+const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * Projects in scope (inside the viewport, or matching the text search anywhere), each with its latest
+ * inventory. The viewport test is a plain lat/lng range on `project_geo_idx`: no PostGIS needed.
+ */
+export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
+  const q = input.query?.trim();
+  const where = q
+    ? sql`(p.name ilike ${likePattern(q)} or p.promoter_name ilike ${likePattern(q)} or p.address ilike ${likePattern(q)} or p.reg_no ilike ${likePattern(q)})`
+    : input.bbox
+      ? sql`p.lat between ${input.bbox.south} and ${input.bbox.north} and p.lng between ${input.bbox.west} and ${input.bbox.east}`
+      : sql`true`;
+  const res = await db.execute(sql`
+    select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng,
+           p.unit_area_min_m2, p.unit_area_max_m2, p.unit_cost_min, p.unit_cost_max,
+           i.total, i.booked, i.unbooked, i.as_of
+    from project p
+    left join lateral (
+      select s.total, s.booked, s.unbooked, s.as_of
+      from inventory_snapshot s
+      where s.project_id = p.id
+      order by s.fetched_at desc
+      limit 1
+    ) i on true
+    where p.bad_coordinates = false and ${where}
+    order by p.id
+  `);
+  const n = (v: unknown) => (v == null ? null : Number(v));
+  return (res.rows as Record<string, any>[]).map((r) => ({
+    project: {
+      id: r.id as number,
+      name: r.name as string,
+      promoter: (r.promoter_name as string) ?? null,
+      projectType: (r.project_type as string) ?? null,
+      address: (r.address as string) ?? null,
+      lat: Number(r.lat),
+      lng: Number(r.lng),
+      areaRange: [n(r.unit_area_min_m2), n(r.unit_area_max_m2)] as [number | null, number | null],
+      costRange: [n(r.unit_cost_min), n(r.unit_cost_max)] as [number | null, number | null],
+    } satisfies MapProject,
+    inventory:
+      r.total == null
+        ? null
+        : ({
+            total: Number(r.total),
+            booked: Number(r.booked),
+            unbooked: Number(r.unbooked),
+            asOf: (r.as_of as string) ?? null,
+            blocks: [],
+          } satisfies Inventory),
+  }));
+}
+
+export async function countFlagged(): Promise<number> {
+  const [r] = await db
+    .select({ c: sql<number>`count(*)::int` })
+    .from(t.project)
+    .where(eq(t.project.badCoordinates, true));
+  return r?.c ?? 0;
+}
+
+/** Outlines for the given projects, only when zoomed in and few enough to be worth sending. */
+export async function readPolygons(ids: number[], zoom: number): Promise<Record<string, [number, number][]>> {
+  if (zoom < POLYGON_ZOOM || ids.length === 0 || ids.length > MAX_POLYGONS) return {};
+  const rows = await db
+    .select({ id: t.project.id, polygon: t.project.polygon })
+    .from(t.project)
+    .where(inArray(t.project.id, ids));
+  const out: Record<string, [number, number][]> = {};
+  for (const r of rows) if (r.polygon && r.polygon.length >= 3) out[r.id] = r.polygon;
+  return out;
+}
+
+/** When the project list was last refreshed by the bulk fetch (newest `fetched_at`), or null if empty. */
+export async function latestProjectFetch(): Promise<Date | null> {
+  const [r] = await db.select({ at: sql<Date | null>`max(${t.project.fetchedAt})` }).from(t.project);
+  return r?.at ? new Date(r.at) : null;
+}
+
+export async function getDetailMeta(projectId: number) {
+  const [r] = await db
+    .select({ id: t.project.id, detailFetchedAt: t.project.detailFetchedAt, coverImageUid: t.project.coverImageUid })
+    .from(t.project)
+    .where(eq(t.project.id, projectId));
+  return r ?? null;
+}
+
+function deriveQuarters(
+  rows: { quarter: string; period: string | null; dueOn: string | null; submittedOn: string | null; rawStatus: string | null }[],
+): Quarter[] {
+  const now = Date.now();
+  const lastSubmitted = rows.reduce((m, q, i) => (q.rawStatus === "SUBMITTED" ? i : m), -1);
+  return rows.map((q, i) => {
+    const due = q.dueOn ? new Date(q.dueOn).getTime() : null;
+    const status: QuarterStatus =
+      q.rawStatus === "SUBMITTED"
+        ? "submitted"
+        : i < lastSubmitted
+          ? "skipped"
+          : due != null && due < now
+            ? "overdue"
+            : "upcoming";
+    return { name: q.quarter, period: q.period ?? "", due: q.dueOn, submitted: q.submittedOn, status };
+  });
+}
+
+/** Assemble the full project view from saved rows. Returns null if detail was never fetched. */
+export async function readDetail(projectId: number, stale = false): Promise<ProjectDetail | null> {
+  const [p] = await db.select().from(t.project).where(eq(t.project.id, projectId));
+  if (!p || !p.detailFetchedAt) return null;
+
+  const [
+    blocks,
+    amenities,
+    trend,
+    quarters,
+    annual,
+    certs,
+    docs,
+    perms,
+    pros,
+    units,
+    photos,
+    promoterRows,
+  ] = await Promise.all([
+    db.select().from(t.projectBlock).where(eq(t.projectBlock.projectId, projectId)).orderBy(asc(t.projectBlock.id)),
+    db.select().from(t.projectAmenity).where(eq(t.projectAmenity.projectId, projectId)).orderBy(asc(t.projectAmenity.id)),
+    db.select().from(t.progressPoint).where(eq(t.progressPoint.projectId, projectId)).orderBy(asc(t.progressPoint.sortOrder)),
+    db.select().from(t.quarterFiling).where(eq(t.quarterFiling.projectId, projectId)).orderBy(asc(t.quarterFiling.sortOrder)),
+    db.select().from(t.annualFiling).where(eq(t.annualFiling.projectId, projectId)).orderBy(asc(t.annualFiling.financialYear)),
+    db.select().from(t.filingCertificate).where(eq(t.filingCertificate.projectId, projectId)).orderBy(asc(t.filingCertificate.sortOrder)),
+    db.select().from(t.projectDocument).where(eq(t.projectDocument.projectId, projectId)).orderBy(asc(t.projectDocument.id)),
+    db.select().from(t.buildingUsePermission).where(eq(t.buildingUsePermission.projectId, projectId)),
+    db.select().from(t.projectProfessional).where(eq(t.projectProfessional.projectId, projectId)).orderBy(asc(t.projectProfessional.id)),
+    db.select().from(t.projectUnit).where(eq(t.projectUnit.projectId, projectId)).orderBy(asc(t.projectUnit.id)),
+    db.select().from(t.projectPhoto).where(eq(t.projectPhoto.projectId, projectId)).orderBy(asc(t.projectPhoto.sortOrder)),
+    p.promoterId ? db.select().from(t.promoter).where(eq(t.promoter.id, p.promoterId)) : Promise.resolve([]),
+  ]);
+
+  const stages = blocks.length
+    ? await db
+        .select()
+        .from(t.blockStage)
+        .where(inArray(t.blockStage.blockId, blocks.map((b) => b.id)))
+        .orderBy(asc(t.blockStage.sortOrder))
+    : [];
+
+  const [partners, previous] = p.promoterId
+    ? await Promise.all([
+        db.select().from(t.promoterPartner).where(eq(t.promoterPartner.promoterId, p.promoterId)).orderBy(asc(t.promoterPartner.id)),
+        db.select().from(t.previousProject).where(eq(t.previousProject.promoterId, p.promoterId)).orderBy(asc(t.previousProject.id)),
+      ])
+    : [[], []];
+  const pr = promoterRows[0];
+
+  const role = (r: string): Professional[] =>
+    pros
+      .filter((x) => x.role === r)
+      .map((x) => ({ name: x.name, reg: x.licenceNo, years: x.yearsExperience, address: x.address }));
+
+  const [snap] = await db
+    .select()
+    .from(t.inventorySnapshot)
+    .where(eq(t.inventorySnapshot.projectId, projectId))
+    .orderBy(desc(t.inventorySnapshot.fetchedAt))
+    .limit(1);
+  const snapBlocks = snap
+    ? await db.select().from(t.inventoryBlockSnapshot).where(eq(t.inventoryBlockSnapshot.snapshotId, snap.id))
+    : [];
+
+  return {
+    fetchedAt: p.detailFetchedAt.toISOString(),
+    stale,
+    info: {
+      regNo: p.regNo,
+      promoterType: p.promoterType,
+      pinCode: p.pinCode,
+      period: p.registrationPeriod,
+      description: p.description,
+    },
+    inventory: snap
+      ? {
+          total: snap.total,
+          booked: snap.booked,
+          unbooked: snap.unbooked,
+          asOf: snap.asOf,
+          blocks: snapBlocks.map((b) => ({ name: b.blockName, booked: b.booked, unbooked: b.unbooked })),
+        }
+      : null,
+    status: p.status,
+    authority: p.approvingAuthority,
+    approvedDate: p.approvedOn,
+    start: p.startDate,
+    end: p.endDate,
+    extendedEnd: p.extendedEndDate,
+    affordable: p.affordableHousing == null ? null : p.affordableHousing ? "YES" : "NO",
+    blockCount: p.blockCount,
+    land: { total: p.landAreaM2, open: p.openAreaM2, covered: p.coveredAreaM2, carpet: p.totalCarpetAreaM2 },
+    cost: { land: p.landCost, estimated: p.estimatedCost, total: p.totalCost },
+    coveredParking: p.coveredParking,
+    certificateUid: p.certificateUid,
+    amenities: amenities.map((a) => ({ label: a.amenity, planned: true, done: a.donePct })),
+    collectionBank: p.collectionBankName
+      ? {
+          bank: p.collectionBankName,
+          branch: p.collectionBankBranch,
+          ifsc: p.collectionBankIfsc,
+          name: p.collectionAccountHolder,
+          account: p.collectionAccountNo,
+        }
+      : null,
+    reraAccount:
+      p.reraAccountBalance != null || p.reraAccountDeposited != null
+        ? {
+            deposit: p.reraAccountDeposited,
+            withdrawal: p.reraAccountWithdrawn,
+            balance: p.reraAccountBalance,
+            to: p.reraAccountStatementTo,
+          }
+        : null,
+    promoter: pr
+      ? {
+          name: pr.name,
+          type: pr.type,
+          address: pr.address,
+          incorporated: pr.incorporatedOn,
+          registered: pr.registeredOn,
+          status: pr.status,
+          partners: partners.filter((x) => !x.isSignatory).map((x) => x.name),
+          signatory: partners.find((x) => x.isSignatory)?.name ?? null,
+        }
+      : null,
+    architects: role("architect"),
+    engineers: role("engineer"),
+    contractors: role("contractor"),
+    agents: role("agent"),
+    previous: previous.map((x) => ({ name: x.name, status: x.status, address: x.address })),
+    scores:
+      p.progressOverallPct != null || p.timeElapsedPct != null
+        ? {
+            overall: p.progressOverallPct,
+            architect: p.progressArchitectPct,
+            engineer: p.progressEngineerPct,
+            timeElapsed: p.timeElapsedPct,
+            label: p.progressLabel,
+          }
+        : null,
+    trend: trend.map((x) => ({ label: x.label, value: x.progressPct })),
+    blocks: blocks.map((b) => ({
+      name: b.name,
+      progress: b.progressPct,
+      start: b.startDate,
+      end: b.endDate,
+      stages: stages
+        .filter((s) => s.blockId === b.id)
+        .map((s) => ({ label: s.stage, done: s.donePct, start: s.plannedStart, end: s.plannedEnd })),
+    })),
+    commonProgress: p.commonAmenitiesPct,
+    finance:
+      p.costEstimatedForm2 != null && p.costIncurredForm2 != null
+        ? {
+            estimated: p.costEstimatedForm2,
+            incurred: p.costIncurredForm2,
+            workDone: p.costEstimatedForm2 ? Math.round((p.costIncurredForm2 / p.costEstimatedForm2) * 1000) / 10 : null,
+            asOf: p.costIncurredAsOf,
+          }
+        : null,
+    quarters: deriveQuarters(quarters),
+    status_rows: [
+      ...(p.approvedOn ? [{ type: "Registration", number: p.regNo, date: p.approvedOn, status: null }] : []),
+      ...annual.map((a) => ({ type: "Annual Compliance", number: a.financialYear, date: a.submittedOn, status: a.status })),
+    ],
+    annual: annual.map((a) => ({ year: a.financialYear, status: a.status, submittedOn: a.submittedOn, pdf: a.pdfUid })),
+    filings: certs.map((c) => ({
+      type: c.type,
+      date: c.submittedOn,
+      architect: c.architectUid,
+      engineer: c.engineerUid,
+      ca: c.caUid,
+      form8: c.form8Uid,
+    })),
+    docs: docs.map((d) => ({ label: d.kind, uid: d.fileUid })),
+    permissions: perms.map((x) => ({ block: x.blockName ?? "", date: x.issuedOn, number: x.certNo, pdf: x.fileUid })),
+    units: units.map((u) => ({
+      block: u.block,
+      flat: u.flat,
+      usage: u.usage ?? "",
+      carpet: u.carpetM2,
+      extra: u.extraM2,
+      booked: u.booked,
+      agreementDate: u.agreementDate,
+    })),
+    photos: photos.map((x) => x.fileUid),
+  };
+}
+
+
+
+/** Ids of projects with no inventory snapshot, or one fetched more than 24h ago (all ids if `force`). */
+export async function projectIdsNeedingInventory(force = false): Promise<{ ids: number[]; total: number }> {
+  const rows = await db
+    .select({ id: t.project.id, last: sql<Date | null>`max(${t.inventorySnapshot.fetchedAt})` })
+    .from(t.project)
+    .leftJoin(t.inventorySnapshot, eq(t.inventorySnapshot.projectId, t.project.id))
+    .groupBy(t.project.id);
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const ids = rows.filter((r) => force || !r.last || new Date(r.last).getTime() < cutoff).map((r) => r.id);
+  return { ids, total: rows.length };
+}

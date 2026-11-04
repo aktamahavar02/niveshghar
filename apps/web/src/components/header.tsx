@@ -9,7 +9,6 @@ export default function Header() {
     { to: "/", label: "Home" },
     { to: "/map", label: "Map" },
     { to: "/dashboard", label: "Dashboard" },
-    { to: "/todos", label: "Todos" },
   ] as const;
 
   return (

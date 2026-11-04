@@ -7,6 +7,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { toNodeHandler } from "better-auth/node";
 import { pathToFileURL } from "node:url";
 
+import compression from "compression";
 import cors from "cors";
 import express, { type Express } from "express";
 
@@ -16,12 +17,19 @@ const app: Express = express();
 
 app.use(
   cors({
-    origin: env.CORS_ORIGIN,
+    // Outside production, also allow the local web app (localhost / 127.0.0.1 on any port).
+    origin: (origin, callback) => {
+      const local = env.NODE_ENV !== "production" && !!origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      callback(null, local ? origin : env.CORS_ORIGIN);
+    },
     methods: ["GET", "POST", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
     credentials: true,
   }),
 );
+
+// tRPC responses are large JSON (the map sends thousands of projects): gzip them.
+app.use(compression());
 
 app.all("/api/auth{/*path}", toNodeHandler(auth));
 

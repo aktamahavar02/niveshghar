@@ -23,7 +23,9 @@ import { Label } from "@niveshghar/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@niveshghar/ui/components/radio-group";
 import { ScrollArea } from "@niveshghar/ui/components/scroll-area";
 import { Separator } from "@niveshghar/ui/components/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@niveshghar/ui/components/tabs";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
+import { useState } from "react";
 import { ArrowLeftIcon, ExternalLinkIcon, MapPinIcon, SearchIcon, XIcon } from "lucide-react";
 
 import {
@@ -43,6 +45,9 @@ import {
   startingCost,
   TYPE_ORDER,
 } from "./constants";
+import { ProfileTab, ProgressTab, PromotersTab, SummaryExtras, useDetail } from "./detail-tabs";
+import type { ProjectDetail } from "./detail";
+import { photoUrl } from "./photos";
 import type { Inventory, Property } from "./types";
 
 const LIST_LIMIT = 100;
@@ -122,6 +127,52 @@ function UnitsCard({ inv }: { inv: Inventory | undefined }) {
   );
 }
 
+function PhotosCard({ p, detail }: { p: Property; detail: ProjectDetail | null | undefined }) {
+  const [broken, setBroken] = useState<Set<string>>(new Set());
+
+  const loading = detail === undefined;
+  const uids = (detail?.photos ?? []).filter((u) => !broken.has(u));
+  if (!loading && uids.length === 0) return null; // no photos: hide the card
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Photos</CardTitle>
+        <CardDescription>From the promoter's GujRERA filing</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Skeleton className="aspect-[4/3] w-full" />
+            <Skeleton className="aspect-[4/3] w-full" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {uids.map((u, i) => (
+              <a
+                key={u}
+                href={photoUrl(u)}
+                target="_blank"
+                rel="noreferrer"
+                className={`block overflow-hidden border bg-muted ${i === 0 && uids.length % 2 === 1 ? "col-span-2" : ""}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={photoUrl(u)}
+                  alt={`${p.name} photo ${i + 1}`}
+                  loading="lazy"
+                  className="aspect-[4/3] size-full object-cover"
+                  onError={() => setBroken((b) => new Set(b).add(u))}
+                />
+              </a>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function PropertyDetails({
   p,
   inventory,
@@ -132,17 +183,34 @@ function PropertyDetails({
   onBack: () => void;
 }) {
   const color = colorFor(p.projectType);
+  const detail = useDetail(p);
+  const panel = "flex flex-col gap-4 p-3";
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="p-3">
-        <Button variant="ghost" size="sm" onClick={onBack}>
+    <Tabs key={p.id} defaultValue="summary" className="min-h-0 flex-1 gap-0">
+      <div className="flex flex-col gap-2 p-3">
+        <Button variant="ghost" size="sm" className="self-start" onClick={onBack}>
           <ArrowLeftIcon data-icon="inline-start" />
           Back to results
         </Button>
+        <TabsList className="w-full">
+          <TabsTrigger value="summary">Summary</TabsTrigger>
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="promoters">Promoters</TabsTrigger>
+          <TabsTrigger value="progress">Progress</TabsTrigger>
+        </TabsList>
       </div>
       <Separator />
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-3">
+        <TabsContent value="profile" className={panel}>
+          <ProfileTab d={detail} />
+        </TabsContent>
+        <TabsContent value="promoters" className={panel}>
+          <PromotersTab d={detail} />
+        </TabsContent>
+        <TabsContent value="progress" className={panel}>
+          <ProgressTab d={detail} p={p} />
+        </TabsContent>
+        <TabsContent value="summary" className={panel}>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">{p.name}</CardTitle>
@@ -153,7 +221,7 @@ function PropertyDetails({
                 <TypeDot color={color} />
                 {p.projectType ?? "Unknown type"}
               </Badge>
-              {p.promoterType && <Badge variant="secondary">{p.promoterType}</Badge>}
+              {detail?.info.promoterType && <Badge variant="secondary">{detail.info.promoterType}</Badge>}
               <Badge variant="secondary">GujRERA</Badge>
             </CardContent>
           </Card>
@@ -186,7 +254,9 @@ function PropertyDetails({
             </CardContent>
           </Card>
 
-          <UnitsCard inv={inventory} />
+          <UnitsCard inv={detail?.inventory ?? inventory} />
+
+          <SummaryExtras d={detail} />
 
           <Card>
             <CardHeader>
@@ -196,7 +266,7 @@ function PropertyDetails({
               <dl className="flex flex-col gap-4">
                 <Row label="Address">
                   {p.address ?? "—"}
-                  {p.pinCode ? ` – ${p.pinCode}` : ""}
+                  {detail?.info.pinCode ? ` – ${detail.info.pinCode}` : ""}
                 </Row>
                 <Row label="Coordinates">
                   <span className="font-mono text-xs">
@@ -229,23 +299,27 @@ function PropertyDetails({
             <CardContent>
               <dl className="flex flex-col gap-4">
                 <Row label="RERA number">
-                  <span className="break-all font-mono text-xs">{p.regNo}</span>
+                  <span className="break-all font-mono text-xs">{detail?.info.regNo ?? "…"}</span>
                 </Row>
-                <Row label="Registration period">{p.period ?? "—"}</Row>
-                {p.description && <Row label="Description">{p.description}</Row>}
+                <Row label="Registration period">{detail ? (detail.info.period ?? "—") : "…"}</Row>
+                {detail?.info.description && <Row label="Description">{detail.info.description}</Row>}
               </dl>
             </CardContent>
           </Card>
 
+          <PhotosCard p={p} detail={detail} />
+
           <p className="text-xs text-muted-foreground">Source: Gujarat RERA public portal</p>
-        </div>
+        </TabsContent>
       </ScrollArea>
-    </div>
+    </Tabs>
   );
 }
 
 type Props = {
   loading: boolean;
+  /** A new map view or filter is being loaded; the previous results stay on screen meanwhile. */
+  fetching: boolean;
   error: string | null;
   query: string;
   onQueryChange: (q: string) => void;
@@ -370,7 +444,7 @@ export default function PropertySidebar(props: Props) {
                 ? `Failed to load data: ${error}`
                 : loading
                   ? "Loading projects…"
-                  : `${results.length} of ${total} projects`}
+                  : `${results.length} of ${total} ${query.trim() ? "matching" : "in this map view"}${props.fetching ? " · updating…" : ""}`}
               {flaggedCount > 0 && ` · ${flaggedCount} not plotted (invalid coordinates)`}
             </p>
           </div>

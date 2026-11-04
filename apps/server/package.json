@@ -17,6 +17,7 @@
     "@niveshghar/env": "workspace:*",
     "@trpc/server": "catalog:",
     "better-auth": "catalog:",
+    "compression": "^1.8.1",
     "cors": "^2.8.6",
     "dotenv": "catalog:",
     "express": "^5.2.1",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@niveshghar/config": "workspace:*",
+    "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.19",
     "@types/express": "catalog:",
     "@types/node": "catalog:",

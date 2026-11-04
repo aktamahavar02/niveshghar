@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 NiveshGhar — a real-estate discovery and due-diligence platform (initially Ahmedabad) that merges listing, RERA, developer, and legal data into source-attributed project profiles. See `README.md` for the product scope, planned domain model, and roadmap. Bootstrapped with Better-T-Stack.
 
-The current codebase is still the stack scaffold: a `todo` table and router are the only domain code. None of the property/RERA entities described in the README exist yet.
+The first domain slice is the GujRERA property map. Only the server calls gujrera.gujarat.gov.in (`packages/api/src/rera/`); results are cached in Postgres (`packages/db/src/schema/rera.ts`) and a project's detail is refetched at most once per 24h. `pnpm fetch:gujrera` and `pnpm fetch:gujrera:inventory` bulk-upsert the project list and unit inventory into the database (they read `DATABASE_URL` from `apps/server/.env`). The other README entities do not exist yet.
 
 ## Commands
 
@@ -63,9 +63,9 @@ apps/web/src/utils/trpc.ts      createTRPCOptionsProxy<AppRouter>
 apps/native/utils/trpc.ts       createTRPCOptionsProxy<AppRouter>
 ```
 
-Both clients call `useQuery(trpc.todo.getAll.queryOptions())` — identical TanStack Query surface. Adding a procedure makes it available and typed on web and native immediately.
+Both clients call `useQuery(trpc.rera.list.queryOptions())` — identical TanStack Query surface. Adding a procedure makes it available and typed on web and native immediately.
 
-`packages/api/src/index.ts` defines `publicProcedure` and `protectedProcedure`; the latter throws `UNAUTHORIZED` when `ctx.session` is null. The `todo` router currently uses `publicProcedure` throughout — do not copy that as the pattern for real domain routes.
+`packages/api/src/index.ts` defines `publicProcedure` and `protectedProcedure`; the latter throws `UNAUTHORIZED` when `ctx.session` is null. The `rera` router uses `publicProcedure` because the data is public GujRERA data — do not copy that for anything user-specific.
 
 ### Auth and the `/api/auth` path constraint
 
@@ -102,6 +102,6 @@ One Vercel deployment, two services declared in `vercel.json`: `web` (Next.js, `
 
 **`apps/web`** — Next.js 16 App Router, React 19, `typedRoutes` and `reactCompiler` on. Tailwind v4 (PostCSS, no config file). shadcn components live in `packages/ui` (`@niveshghar/ui/components/*`), not in the app. `apps/web/AGENTS.md` carries a Next.js-generated warning that this Next version differs from training data — consult `node_modules/next/dist/docs/` for Next 16 APIs. That block is rewritten by `next dev`; do not delete it from diffs.
 
-**`apps/native`** — Expo SDK 57, expo-router (file-based, `app/`), React Native 0.86, `typedRoutes` and `reactCompiler` on. Managed workflow — no committed `ios/`/`android/`; edit `app.json`, then `expo prebuild` if native code is ever needed. Install packages with `npx expo install` so versions match the SDK. Mixed UI approach in-tree: `app/(drawer)/index.tsx` uses `@expo/ui` (real SwiftUI/Compose, needs a `<Host>` wrapper), `app/(drawer)/todos.tsx` uses plain React Native primitives.
+**`apps/native`** — Expo SDK 57, expo-router (file-based, `app/`), React Native 0.86, `typedRoutes` and `reactCompiler` on. Managed workflow — no committed `ios/`/`android/`; edit `app.json`, then `expo prebuild` if native code is ever needed. Install packages with `npx expo install` so versions match the SDK. Mixed UI approach in-tree: `app/(drawer)/index.tsx` uses `@expo/ui` (real SwiftUI/Compose, needs a `<Host>` wrapper).
 
 **Both frontends** have `reactCompiler` enabled — do not hand-add `useMemo`/`useCallback` for memoization.

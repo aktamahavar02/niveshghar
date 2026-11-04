@@ -18,6 +18,7 @@ import { colorFor, type InventoryMap, inrCompact, pricePerSqft, soldPercent } fr
 import type { Property } from "./types";
 
 const AHMEDABAD: [number, number] = [23.0225, 72.5714];
+const DEFAULT_ZOOM = 14;
 const PIN_ZOOM = 15;
 const MAX_PINS = 300;
 
@@ -69,15 +70,18 @@ type Hover = { p: Property; x: number; y: number };
 
 type Props = {
   properties: Property[];
+  /** Outlines for projects in view, sent by the server only when zoomed in. */
+  polygons: Record<string, [number, number][]>;
   inventory: InventoryMap;
+  onViewChange: (v: { zoom: number; bbox: { south: number; north: number; west: number; east: number } }) => void;
   selected: Property | null;
   onSelect: (p: Property | null) => void;
 };
 
-export default function PropertyMap({ properties, inventory, selected, onSelect }: Props) {
+export default function PropertyMap({ properties, polygons, inventory, onViewChange, selected, onSelect }: Props) {
   const [hover, setHover] = useState<Hover | null>(null);
   const [view, setView] = useState<{ zoom: number; bounds: L.LatLngBounds | null }>({
-    zoom: 12,
+    zoom: DEFAULT_ZOOM,
     bounds: null,
   });
 
@@ -89,7 +93,7 @@ export default function PropertyMap({ properties, inventory, selected, onSelect 
 
   return (
     <div className="relative h-full w-full">
-      <MapContainer center={AHMEDABAD} zoom={12} maxZoom={19} preferCanvas zoomControl={false} className="h-full w-full">
+      <MapContainer center={AHMEDABAD} zoom={DEFAULT_ZOOM} maxZoom={19} preferCanvas zoomControl={false} className="h-full w-full">
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -97,7 +101,16 @@ export default function PropertyMap({ properties, inventory, selected, onSelect 
         />
         <ZoomControl position="bottomright" />
         <ResizeWatcher />
-        <ViewTracker onChange={(zoom, bounds) => setView({ zoom, bounds })} />
+        <ViewTracker
+          onChange={(zoom, bounds) => {
+            setView({ zoom, bounds });
+            const r = (n: number) => Math.round(n * 1000) / 1000;
+            onViewChange({
+              zoom,
+              bbox: { south: r(bounds.getSouth()), north: r(bounds.getNorth()), west: r(bounds.getWest()), east: r(bounds.getEast()) },
+            });
+          }}
+        />
 
         {visible.map((p) => {
           const color = colorFor(p.projectType);
@@ -110,9 +123,9 @@ export default function PropertyMap({ properties, inventory, selected, onSelect 
           };
           return (
             <Fragment key={p.id}>
-              {p.polygon.length >= 3 && (
+              {polygons[p.id] && (
                 <Polygon
-                  positions={p.polygon}
+                  positions={polygons[p.id]!}
                   pathOptions={{ color, weight: isSel ? 3 : 2, fillColor: color, fillOpacity: isSel ? 0.55 : 0.35 }}
                   eventHandlers={handlers}
                 />
