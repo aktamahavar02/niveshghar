@@ -1,10 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 
-import { publicProcedure, router } from "../index";
-import { getProjectDetail } from "../rera/service";
-import { countFlagged, readPolygons, searchScope } from "../rera/store";
+import { protectedProcedure, publicProcedure, router } from "../index";
+import { detailDataSchema } from "../rera/detail-schema";
+import { getDetailView, submitDetail } from "../rera/service";
+import { countFlagged, readBasic, readPolygons, searchScope } from "../rera/store";
 import { RECENT_FROM, typeKey, type Inventory, type SearchResult } from "../rera/types";
+
+const projectId = z.object({ id: z.number().int().positive() });
 
 const searchInput = z.object({
   bbox: z.object({ south: z.number(), north: z.number(), west: z.number(), east: z.number() }).optional(),
@@ -63,10 +66,30 @@ export const reraRouter = router({
     };
   }),
 
-  /** Full project view. Saved copy if under 24h old, otherwise refreshed from GujRERA first. */
-  detail: publicProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ input }) => {
-    const d = await getProjectDetail(input.id);
-    if (!d) throw new TRPCError({ code: "NOT_FOUND", message: "Project details are not available right now" });
-    return d;
+  /** Bulk-fetched facts for one project. Public: needs no login and no GujRERA call. */
+  basic: publicProcedure.input(projectId).query(async ({ input }) => {
+    const b = await readBasic(input.id);
+    if (!b) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });
+    return b;
   }),
+
+  /** Full project view, signed-in users only, even when a saved copy exists. Never calls GujRERA. */
+  detail: protectedProcedure.input(projectId).query(async ({ input }) => {
+    const view = await getDetailView(input.id);
+    if (!view) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });
+    return view;
+  }),
+
+  /** Detail a signed-in user's browser fetched from GujRERA, because `detail` said it needs a refresh. */
+  submitDetail: protectedProcedure
+    .input(projectId.extend({ data: detailDataSchema }))
+    .mutation(async ({ input, ctx }) => {
+      const outcome = await submitDetail(ctx.session.user.id, input.id, input.data);
+      if (outcome === "not-found") throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });
+      if (outcome === "rate-limited") {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many project refreshes. Try again in a few minutes." });
+      }
+      if (outcome === "rejected") throw new TRPCError({ code: "BAD_REQUEST", message: "Project data was not accepted" });
+      return { outcome };
+    }),
 });

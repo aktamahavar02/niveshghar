@@ -26,7 +26,7 @@ import { Separator } from "@niveshghar/ui/components/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@niveshghar/ui/components/tabs";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { useState } from "react";
-import { ArrowLeftIcon, ExternalLinkIcon, MapPinIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ExternalLinkIcon, Loader2Icon, MapPinIcon, SearchIcon, XIcon } from "lucide-react";
 
 import {
   colorFor,
@@ -45,8 +45,16 @@ import {
   startingCost,
   TYPE_ORDER,
 } from "./constants";
-import { ProfileTab, ProgressTab, PromotersTab, SummaryExtras, useDetail } from "./detail-tabs";
-import type { ProjectDetail } from "./detail";
+import {
+  LoginPrompt,
+  ProfileTab,
+  ProgressTab,
+  PromotersTab,
+  SummaryExtras,
+  useBasic,
+  useDetail,
+} from "./detail-tabs";
+import { fmtDate, type ProjectDetail } from "./detail";
 import { photoUrl } from "./photos";
 import type { Inventory, Property } from "./types";
 
@@ -127,11 +135,21 @@ function UnitsCard({ inv }: { inv: Inventory | undefined }) {
   );
 }
 
-function PhotosCard({ p, detail }: { p: Property; detail: ProjectDetail | null | undefined }) {
+function PhotosCard({
+  p,
+  detail,
+  coverUid,
+}: {
+  p: Property;
+  /** Site photos, signed-in users only. */
+  detail: ProjectDetail | null | undefined;
+  coverUid: string | null | undefined;
+}) {
   const [broken, setBroken] = useState<Set<string>>(new Set());
 
-  const loading = detail === undefined;
-  const uids = (detail?.photos ?? []).filter((u) => !broken.has(u));
+  const all = detail?.photos?.length ? detail.photos : coverUid ? [coverUid] : [];
+  const uids = all.filter((u) => !broken.has(u));
+  const loading = detail === undefined && coverUid === undefined;
   if (!loading && uids.length === 0) return null; // no photos: hide the card
 
   return (
@@ -183,7 +201,9 @@ function PropertyDetails({
   onBack: () => void;
 }) {
   const color = colorFor(p.projectType);
-  const detail = useDetail(p);
+  const { auth, detail, refreshing, refreshFailed } = useDetail(p);
+  const basic = useBasic(p);
+  const locked = auth === "signed-out";
   const panel = "flex flex-col gap-4 p-3";
   return (
     <Tabs key={p.id} defaultValue="summary" className="min-h-0 flex-1 gap-0">
@@ -199,16 +219,28 @@ function PropertyDetails({
           <TabsTrigger value="progress">Progress</TabsTrigger>
         </TabsList>
       </div>
+      {(refreshing || (refreshFailed && detail)) && (
+        <p role="status" aria-live="polite" className="flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground">
+          {refreshing ? (
+            <>
+              <Loader2Icon className="size-3 animate-spin" />
+              Fetching latest from GujRERA…
+            </>
+          ) : (
+            `Could not refresh. Showing the copy saved on ${fmtDate(detail?.fetchedAt)}.`
+          )}
+        </p>
+      )}
       <Separator />
       <ScrollArea className="min-h-0 flex-1">
         <TabsContent value="profile" className={panel}>
-          <ProfileTab d={detail} />
+          {locked ? <LoginPrompt /> : <ProfileTab d={detail} />}
         </TabsContent>
         <TabsContent value="promoters" className={panel}>
-          <PromotersTab d={detail} />
+          {locked ? <LoginPrompt /> : <PromotersTab d={detail} />}
         </TabsContent>
         <TabsContent value="progress" className={panel}>
-          <ProgressTab d={detail} p={p} />
+          {locked ? <LoginPrompt /> : <ProgressTab d={detail} p={p} />}
         </TabsContent>
         <TabsContent value="summary" className={panel}>
           <Card>
@@ -221,7 +253,7 @@ function PropertyDetails({
                 <TypeDot color={color} />
                 {p.projectType ?? "Unknown type"}
               </Badge>
-              {detail?.info.promoterType && <Badge variant="secondary">{detail.info.promoterType}</Badge>}
+              {basic?.promoterType && <Badge variant="secondary">{basic.promoterType}</Badge>}
               <Badge variant="secondary">GujRERA</Badge>
             </CardContent>
           </Card>
@@ -254,9 +286,9 @@ function PropertyDetails({
             </CardContent>
           </Card>
 
-          <UnitsCard inv={detail?.inventory ?? inventory} />
+          <UnitsCard inv={basic?.inventory ?? inventory} />
 
-          <SummaryExtras d={detail} />
+          {locked ? <LoginPrompt /> : <SummaryExtras d={detail} />}
 
           <Card>
             <CardHeader>
@@ -266,7 +298,7 @@ function PropertyDetails({
               <dl className="flex flex-col gap-4">
                 <Row label="Address">
                   {p.address ?? "—"}
-                  {detail?.info.pinCode ? ` – ${detail.info.pinCode}` : ""}
+                  {basic?.pinCode ? ` – ${basic.pinCode}` : ""}
                 </Row>
                 <Row label="Coordinates">
                   <span className="font-mono text-xs">
@@ -299,15 +331,15 @@ function PropertyDetails({
             <CardContent>
               <dl className="flex flex-col gap-4">
                 <Row label="RERA number">
-                  <span className="break-all font-mono text-xs">{detail?.info.regNo ?? "…"}</span>
+                  <span className="break-all font-mono text-xs">{basic?.regNo ?? "…"}</span>
                 </Row>
-                <Row label="Registration period">{detail ? (detail.info.period ?? "—") : "…"}</Row>
-                {detail?.info.description && <Row label="Description">{detail.info.description}</Row>}
+                <Row label="Registration period">{basic ? (basic.period ?? "—") : "…"}</Row>
+                {basic?.description && <Row label="Description">{basic.description}</Row>}
               </dl>
             </CardContent>
           </Card>
 
-          <PhotosCard p={p} detail={detail} />
+          <PhotosCard p={p} detail={detail} coverUid={basic ? basic.coverUid : undefined} />
 
           <p className="text-xs text-muted-foreground">Source: Gujarat RERA public portal</p>
         </TabsContent>

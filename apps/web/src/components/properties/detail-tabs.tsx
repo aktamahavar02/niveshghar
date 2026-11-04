@@ -1,27 +1,101 @@
 "use client";
+import { fetchDetail } from "@niveshghar/api/rera/detail-fetch";
 import { Badge } from "@niveshghar/ui/components/badge";
+import { Button } from "@niveshghar/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@niveshghar/ui/components/card";
 import { Progress } from "@niveshghar/ui/components/progress";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
-import { CheckIcon, FileTextIcon } from "lucide-react";
+import { CheckIcon, FileTextIcon, LogInIcon } from "lucide-react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
 import { inrCompact } from "./constants";
-import { trpc } from "@/utils/trpc";
+import { authClient } from "@/lib/auth-client";
+import { queryClient, trpc, trpcClient } from "@/utils/trpc";
 
 import { fmtDate, toDate, type ProjectDetail, type Quarter } from "./detail";
 import { photoUrl } from "./photos";
 import type { Property } from "./types";
 
+/** Bulk-fetched facts for a project. Public, no GujRERA call. `undefined` while loading. */
+export function useBasic(p: Property) {
+  const q = useQuery({ ...trpc.rera.basic.queryOptions({ id: p.id }), staleTime: 5 * 60_000 });
+  return q.data;
+}
+
+export type DetailState = {
+  auth: "pending" | "signed-in" | "signed-out";
+  /** `undefined` while loading, `null` if there is no copy and none could be fetched. */
+  detail: ProjectDetail | null | undefined;
+  /** The browser is fetching from GujRERA right now. */
+  refreshing: boolean;
+  /** Showing a saved copy because the refresh failed. */
+  refreshFailed: boolean;
+};
+
 /**
- * The full project view, from our server (which serves its saved copy or refreshes from GujRERA).
- * `undefined` while loading, `null` if the server could not provide it.
+ * The full project view, for signed-in users only. The server returns its saved copy and says whether it
+ * is due. If so, this browser fetches from GujRERA (the server cannot reach it) and submits the result,
+ * so everyone else gets the fresh copy for the next 24 hours.
  */
-export function useDetail(p: Property) {
-  const q = useQuery({ ...trpc.rera.detail.queryOptions({ id: p.id }), staleTime: 5 * 60_000, retry: 1 });
-  if (q.isPending) return undefined;
-  return q.data ?? null;
+export function useDetail(p: Property): DetailState {
+  const { data: session, isPending } = authClient.useSession();
+  const signedIn = !!session;
+  const view = useQuery({
+    ...trpc.rera.detail.queryOptions({ id: p.id }),
+    enabled: signedIn,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  const refresh = useQuery({
+    queryKey: ["rera-refresh", p.id],
+    enabled: signedIn && !!view.data?.needsRefresh,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const data = await fetchDetail(p.id, null);
+      if (!data) throw new Error("Could not reach GujRERA for the latest project details");
+      const { outcome } = await trpcClient.rera.submitDetail.mutate({ id: p.id, data });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: trpc.rera.detail.queryKey({ id: p.id }) }),
+        queryClient.invalidateQueries({ queryKey: trpc.rera.basic.queryKey({ id: p.id }) }),
+      ]);
+      return outcome;
+    },
+  });
+
+  if (isPending) return { auth: "pending", detail: undefined, refreshing: false, refreshFailed: false };
+  // Cached data may outlive a sign-out, so never read it unless signed in.
+  if (!signedIn) return { auth: "signed-out", detail: undefined, refreshing: false, refreshFailed: false };
+
+  const saved = view.data?.detail ?? null;
+  const fetching = view.isPending || (!!view.data?.needsRefresh && refresh.isFetching);
+  return {
+    auth: "signed-in",
+    detail: saved ?? (fetching ? undefined : null),
+    refreshing: refresh.isFetching,
+    refreshFailed: refresh.isError,
+  };
+}
+
+export function LoginPrompt() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Login to see more details</CardTitle>
+        <CardDescription>
+          Construction progress, RERA compliance, promoter, documents and unit-wise booking are available after you log in.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button size="sm" nativeButton={false} render={<Link href="/login" />}>
+          <LogInIcon data-icon="inline-start" />
+          Login
+        </Button>
+      </CardContent>
+    </Card>
+  );
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {

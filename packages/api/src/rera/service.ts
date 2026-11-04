@@ -1,39 +1,47 @@
-import { fetchDetail } from "./detail-fetch";
-import { getDetailMeta, readDetail, saveDetail } from "./store";
-import type { ProjectDetail } from "./types";
+import type { DetailData } from "./detail-fetch";
+import { getDetailMeta, readDetail, recentSubmissionCount, saveDetail } from "./store";
+import type { DetailView } from "./types";
 
-/** GujRERA data is refreshed at most once per 24 hours per project. */
+/** A project's detail is refreshed at most once per 24 hours. */
 export const DETAIL_TTL_MS = 24 * 60 * 60 * 1000;
 
-const inflight = new Map<number, Promise<ProjectDetail | null>>();
+/** Per user, so one account cannot rewrite the whole database quickly. */
+export const SUBMIT_LIMIT = 60;
+export const SUBMIT_WINDOW_MS = 10 * 60 * 1000;
 
-/**
- * Returns the saved project view if it is under 24h old. Otherwise fetches from GujRERA, saves
- * it, and returns the fresh copy. If the refresh fails, returns the older saved copy marked
- * `stale`. Returns null if the project is unknown, or was never fetched and GujRERA is unreachable.
- * Concurrent requests for the same project share one GujRERA fetch.
- */
-export async function getProjectDetail(id: number): Promise<ProjectDetail | null> {
+const isFresh = (at: Date | null) => !!at && Date.now() - at.getTime() < DETAIL_TTL_MS;
+
+/** The saved copy, and whether the viewer's browser should refresh it. Null if the project is unknown. */
+export async function getDetailView(id: number): Promise<DetailView | null> {
   const meta = await getDetailMeta(id);
   if (!meta) return null;
-  if (meta.detailFetchedAt && Date.now() - meta.detailFetchedAt.getTime() < DETAIL_TTL_MS) {
-    return readDetail(id);
-  }
-  let run = inflight.get(id);
-  if (!run) {
-    run = (async () => {
-      try {
-        const data = await fetchDetail(id, meta.coverImageUid);
-        if (data) {
-          await saveDetail(id, data);
-          return readDetail(id);
-        }
-      } catch (e) {
-        console.error(`[rera] detail refresh failed for ${id}:`, e);
-      }
-      return meta.detailFetchedAt ? readDetail(id, true) : null;
-    })().finally(() => inflight.delete(id));
-    inflight.set(id, run);
-  }
-  return run;
+  return { detail: await readDetail(id), needsRefresh: !isFresh(meta.detailFetchedAt) };
+}
+
+export type SubmitOutcome = "saved" | "already-fresh" | "not-found" | "rate-limited" | "rejected";
+
+/**
+ * Save detail fetched by a signed-in user's browser. Refuses fresh projects, so a saved copy can only be
+ * replaced once it is due, and submissions that do not look like this project.
+ */
+export async function submitDetail(
+  userId: string,
+  id: number,
+  data: DetailData,
+  limit = SUBMIT_LIMIT,
+): Promise<SubmitOutcome> {
+  const meta = await getDetailMeta(id);
+  if (!meta) return "not-found";
+  if (isFresh(meta.detailFetchedAt)) return "already-fresh";
+  if ((await recentSubmissionCount(userId, SUBMIT_WINDOW_MS)) >= limit) return "rate-limited";
+
+  // An empty submission must not wipe a good copy, and a project keeps its promoter.
+  const p = data.project;
+  if (p.totalCost == null && p.certificateUid == null && p.startDate == null) return "rejected";
+  if (meta.promoterId != null && data.promoter?.id !== meta.promoterId) return "rejected";
+
+  // The cover image comes from the bulk list, which the browser does not have.
+  const photos = [...new Set([...(meta.coverImageUid ? [meta.coverImageUid] : []), ...data.photos])];
+  await saveDetail(id, { ...data, photos }, userId);
+  return "saved";
 }

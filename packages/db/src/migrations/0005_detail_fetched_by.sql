@@ -1,0 +1,2 @@
+ALTER TABLE "project" ADD COLUMN "detail_fetched_by" text;--> statement-breakpoint
+ALTER TABLE "project" ADD CONSTRAINT "project_detail_fetched_by_user_id_fk" FOREIGN KEY ("detail_fetched_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;

@@ -14,9 +14,11 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 
+import { user } from "./auth";
+
 /**
  * GujRERA project data (Ahmedabad / Gandhinagar). Ids are GujRERA's own ids.
- * Money is INR, areas are m². Only the server talks to GujRERA; these tables are its cache.
+ * Money is INR, areas are m². Filled by the bulk fetch scripts and by signed-in users' browsers.
  * No allottee names, KYC, unit prices or personal contact data are stored.
  */
 
@@ -126,7 +128,7 @@ export const project = pgTable(
     // Bank
     collectionBankName: varchar("collection_bank_name"),
     collectionBankBranch: varchar("collection_bank_branch"),
-    collectionBankIfsc: varchar("collection_bank_ifsc", { length: 11 }),
+    collectionBankIfsc: varchar("collection_bank_ifsc"),
     collectionAccountHolder: varchar("collection_account_holder"),
     collectionAccountNo: varchar("collection_account_no"),
     reraAccountDeposited: money("rera_account_deposited"),
@@ -137,6 +139,8 @@ export const project = pgTable(
     fetchedAt: stamp("fetched_at").notNull().defaultNow(),
     /** Full project view (detail tabs) refreshed. Null = never fetched. The 24h cache keys off this. */
     detailFetchedAt: stamp("detail_fetched_at"),
+    /** Signed-in user whose browser supplied the current detail. Null when it came from the bulk script. */
+    detailFetchedBy: text("detail_fetched_by").references(() => user.id, { onDelete: "set null" }),
   },
   (t) => [
     index("project_promoter_idx").on(t.promoterId),

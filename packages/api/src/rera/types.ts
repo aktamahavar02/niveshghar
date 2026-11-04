@@ -75,6 +75,21 @@ export type SearchResult = {
   flagged: number;
 };
 
+/** Bulk-fetched facts about a project. Public: needs no login and no per-project GujRERA call. */
+export type ProjectBasic = {
+  regNo: string;
+  promoterType: string | null;
+  pinCode: string | null;
+  period: string | null;
+  description: string | null;
+  coverUid: string | null;
+  /** Latest unit counts with the per-block breakdown. */
+  inventory: Inventory | null;
+};
+
+/** What a signed-in user gets. `needsRefresh` tells their browser to fetch from GujRERA and submit. */
+export type DetailView = { detail: ProjectDetail | null; needsRefresh: boolean };
+
 export type Professional = { name: string; reg: string | null; years: string | null; address: string | null };
 export type Stage = { label: string; done: number; start: string | null; end: string | null };
 export type Amenity = { label: string; planned: boolean; done: number };
@@ -100,13 +115,8 @@ export type UnitRow = {
 };
 
 export type ProjectDetail = {
-  /** When the server last fetched this from GujRERA. */
+  /** When this copy was fetched from GujRERA. */
   fetchedAt: string;
-  info: { regNo: string; promoterType: string | null; pinCode: string | null; period: string | null; description: string | null };
-  /** Latest unit counts with the per-block breakdown. */
-  inventory: Inventory | null;
-  /** True when a refresh failed and this is an older saved copy. */
-  stale: boolean;
   status: string | null;
   authority: string | null;
   approvedDate: string | null;

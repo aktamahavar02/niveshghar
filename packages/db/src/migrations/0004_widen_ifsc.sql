@@ -1,0 +1,1 @@
+ALTER TABLE "project" ALTER COLUMN "collection_bank_ifsc" SET DATA TYPE varchar;

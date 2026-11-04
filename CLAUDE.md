@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 NiveshGhar — a real-estate discovery and due-diligence platform (initially Ahmedabad) that merges listing, RERA, developer, and legal data into source-attributed project profiles. See `README.md` for the product scope, planned domain model, and roadmap. Bootstrapped with Better-T-Stack.
 
-The first domain slice is the GujRERA property map. Only the server calls gujrera.gujarat.gov.in (`packages/api/src/rera/`); results are cached in Postgres (`packages/db/src/schema/rera.ts`) and a project's detail is refetched at most once per 24h. `pnpm fetch:gujrera` and `pnpm fetch:gujrera:inventory` bulk-upsert the project list and unit inventory into the database (they read `DATABASE_URL` from `apps/server/.env`). The other README entities do not exist yet.
+The first domain slice is the GujRERA property map, cached in Postgres (`packages/db/src/schema/rera.ts`). The deployed server never calls gujrera.gujarat.gov.in, because GujRERA drops connections from Vercel. Data arrives two ways: `pnpm fetch:gujrera`, `pnpm fetch:gujrera:inventory` and `pnpm fetch:gujrera:detail` bulk-upsert from a developer machine (they read `DATABASE_URL` from `apps/server/.env`); and a signed-in user's browser fetches a project that is missing or over 24h old, then submits it through `rera.submitDetail`, which validates shape and limits but cannot verify the values. `rera.search` and `rera.basic` are public; `rera.detail` is login-only even when a saved copy exists. The other README entities do not exist yet.
 
 ## Commands
 
@@ -63,9 +63,9 @@ apps/web/src/utils/trpc.ts      createTRPCOptionsProxy<AppRouter>
 apps/native/utils/trpc.ts       createTRPCOptionsProxy<AppRouter>
 ```
 
-Both clients call `useQuery(trpc.rera.list.queryOptions())` — identical TanStack Query surface. Adding a procedure makes it available and typed on web and native immediately.
+Both clients call `useQuery(trpc.rera.search.queryOptions(input))` — identical TanStack Query surface. Adding a procedure makes it available and typed on web and native immediately.
 
-`packages/api/src/index.ts` defines `publicProcedure` and `protectedProcedure`; the latter throws `UNAUTHORIZED` when `ctx.session` is null. The `rera` router uses `publicProcedure` because the data is public GujRERA data — do not copy that for anything user-specific.
+`packages/api/src/index.ts` defines `publicProcedure` and `protectedProcedure`; the latter throws `UNAUTHORIZED` when `ctx.session` is null. The public `rera` procedures use `publicProcedure` because they only expose bulk-fetched list data — do not copy that for anything user-specific.
 
 ### Auth and the `/api/auth` path constraint
 

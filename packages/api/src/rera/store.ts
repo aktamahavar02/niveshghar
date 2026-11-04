@@ -1,6 +1,6 @@
 import { db } from "@niveshghar/db";
 import * as t from "@niveshghar/db/schema/rera";
-import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 
 import type { DetailData } from "./detail-fetch";
 import type {
@@ -8,11 +8,13 @@ import type {
   MapProject,
   Professional,
   Property,
+  ProjectBasic,
   ProjectDetail,
   Quarter,
   QuarterStatus,
   SearchInput,
 } from "./types";
+import { RECENT_FROM } from "./types";
 
 type DbOrTx = typeof db;
 
@@ -100,8 +102,11 @@ export async function upsertInventory(projectId: number, inv: Inventory, tx: DbO
   }
 }
 
-/** Replace all detail data for a project in one transaction and stamp `detail_fetched_at`. */
-export async function saveDetail(projectId: number, d: DetailData) {
+/**
+ * Replace all detail data for a project in one transaction and stamp `detail_fetched_at`.
+ * `fetchedBy` is the submitting user, or null for the bulk script.
+ */
+export async function saveDetail(projectId: number, d: DetailData, fetchedBy: string | null = null) {
   await db.transaction(async (tx) => {
     let promoterId: number | null = null;
     if (d.promoter) {
@@ -144,7 +149,7 @@ export async function saveDetail(projectId: number, d: DetailData) {
 
     await tx
       .update(t.project)
-      .set({ ...d.project, promoterId, detailFetchedAt: new Date() })
+      .set({ ...d.project, promoterId, detailFetchedAt: new Date(), detailFetchedBy: fetchedBy })
       .where(eq(t.project.id, projectId));
 
     // Blocks (stages cascade)
@@ -263,9 +268,60 @@ export async function latestProjectFetch(): Promise<Date | null> {
   return r?.at ? new Date(r.at) : null;
 }
 
+/** Bulk-fetched facts for one project, with the latest inventory and its block breakdown. */
+export async function readBasic(projectId: number): Promise<ProjectBasic | null> {
+  const [p] = await db
+    .select({
+      regNo: t.project.regNo,
+      promoterType: t.project.promoterType,
+      pinCode: t.project.pinCode,
+      period: t.project.registrationPeriod,
+      description: t.project.description,
+      coverUid: t.project.coverImageUid,
+    })
+    .from(t.project)
+    .where(eq(t.project.id, projectId));
+  if (!p) return null;
+  const [snap] = await db
+    .select()
+    .from(t.inventorySnapshot)
+    .where(eq(t.inventorySnapshot.projectId, projectId))
+    .orderBy(desc(t.inventorySnapshot.fetchedAt))
+    .limit(1);
+  const blocks = snap
+    ? await db.select().from(t.inventoryBlockSnapshot).where(eq(t.inventoryBlockSnapshot.snapshotId, snap.id))
+    : [];
+  return {
+    ...p,
+    inventory: snap
+      ? {
+          total: snap.total,
+          booked: snap.booked,
+          unbooked: snap.unbooked,
+          asOf: snap.asOf,
+          blocks: blocks.map((b) => ({ name: b.blockName, booked: b.booked, unbooked: b.unbooked })),
+        }
+      : null,
+  };
+}
+
+/** How many project details this user has supplied within the window. Works across server instances. */
+export async function recentSubmissionCount(userId: string, windowMs: number): Promise<number> {
+  const [r] = await db
+    .select({ c: sql<number>`count(*)::int` })
+    .from(t.project)
+    .where(and(eq(t.project.detailFetchedBy, userId), gt(t.project.detailFetchedAt, new Date(Date.now() - windowMs))));
+  return r?.c ?? 0;
+}
+
 export async function getDetailMeta(projectId: number) {
   const [r] = await db
-    .select({ id: t.project.id, detailFetchedAt: t.project.detailFetchedAt, coverImageUid: t.project.coverImageUid })
+    .select({
+      id: t.project.id,
+      promoterId: t.project.promoterId,
+      detailFetchedAt: t.project.detailFetchedAt,
+      coverImageUid: t.project.coverImageUid,
+    })
     .from(t.project)
     .where(eq(t.project.id, projectId));
   return r ?? null;
@@ -291,7 +347,7 @@ function deriveQuarters(
 }
 
 /** Assemble the full project view from saved rows. Returns null if detail was never fetched. */
-export async function readDetail(projectId: number, stale = false): Promise<ProjectDetail | null> {
+export async function readDetail(projectId: number): Promise<ProjectDetail | null> {
   const [p] = await db.select().from(t.project).where(eq(t.project.id, projectId));
   if (!p || !p.detailFetchedAt) return null;
 
@@ -344,35 +400,8 @@ export async function readDetail(projectId: number, stale = false): Promise<Proj
       .filter((x) => x.role === r)
       .map((x) => ({ name: x.name, reg: x.licenceNo, years: x.yearsExperience, address: x.address }));
 
-  const [snap] = await db
-    .select()
-    .from(t.inventorySnapshot)
-    .where(eq(t.inventorySnapshot.projectId, projectId))
-    .orderBy(desc(t.inventorySnapshot.fetchedAt))
-    .limit(1);
-  const snapBlocks = snap
-    ? await db.select().from(t.inventoryBlockSnapshot).where(eq(t.inventoryBlockSnapshot.snapshotId, snap.id))
-    : [];
-
   return {
     fetchedAt: p.detailFetchedAt.toISOString(),
-    stale,
-    info: {
-      regNo: p.regNo,
-      promoterType: p.promoterType,
-      pinCode: p.pinCode,
-      period: p.registrationPeriod,
-      description: p.description,
-    },
-    inventory: snap
-      ? {
-          total: snap.total,
-          booked: snap.booked,
-          unbooked: snap.unbooked,
-          asOf: snap.asOf,
-          blocks: snapBlocks.map((b) => ({ name: b.blockName, booked: b.booked, unbooked: b.unbooked })),
-        }
-      : null,
     status: p.status,
     authority: p.approvingAuthority,
     approvedDate: p.approvedOn,
@@ -492,4 +521,28 @@ export async function projectIdsNeedingInventory(force = false): Promise<{ ids: 
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
   const ids = rows.filter((r) => force || !r.last || new Date(r.last).getTime() < cutoff).map((r) => r.id);
   return { ids, total: rows.length };
+}
+
+/**
+ * Projects whose full detail is missing or older than 24h, most useful first: not fully booked and
+ * updated on RERA in 2025 or later (unless `all`). Used by the bulk detail fetch script.
+ */
+export async function projectsNeedingDetail(opts: { all?: boolean; limit?: number }) {
+  const res = await db.execute(sql`
+    select p.id, p.cover_image_uid
+    from project p
+    left join lateral (
+      select s.total, s.unbooked, s.as_of from inventory_snapshot s
+      where s.project_id = p.id order by s.fetched_at desc limit 1
+    ) i on true
+    where p.bad_coordinates = false
+      and (p.detail_fetched_at is null or p.detail_fetched_at < now() - interval '24 hours')
+      ${opts.all ? sql`` : sql`and i.unbooked > 0 and i.as_of >= ${RECENT_FROM}`}
+    order by i.as_of desc nulls last, p.id
+    ${opts.limit ? sql`limit ${opts.limit}` : sql``}
+  `);
+  return (res.rows as { id: number; cover_image_uid: string | null }[]).map((r) => ({
+    id: r.id,
+    coverUid: r.cover_image_uid,
+  }));
 }

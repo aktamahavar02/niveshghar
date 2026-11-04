@@ -1,4 +1,4 @@
-import { gget, gpost } from "./gujrera";
+import { gget, gpost, gujreraBlocked } from "./gujrera";
 import { fetchInventory } from "./list";
 import type { Inventory } from "./types";
 
@@ -115,13 +115,15 @@ const num = (v: J): number | null => {
 };
 const str = (v: J): string | null => (typeof v === "string" && v.trim() && v.trim() !== "NA" ? v.trim() : null);
 
-/** dd-MM-yyyy, or ISO-ish ("2025-04-30T00:00..." / "2025-07-07 10:57:11.0"), to YYYY-MM-DD. */
+/** dd-MM-yyyy, or ISO-ish ("2025-04-30T00:00..." / "2025-07-07 10:57:11.0"), to YYYY-MM-DD. Null if not a real date. */
 export function iso(v: J): string | null {
   const s = str(v);
   if (!s) return null;
   const m = /^(\d{2})-(\d{2})-(\d{4})/.exec(s);
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+  const out = m ? `${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+  if (!out) return null;
+  const d = new Date(`${out}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === out ? out : null;
 }
 
 const STAGES: [label: string, key: string, done: string, hideWhen?: string][] = [
@@ -188,6 +190,7 @@ const prof = (role: string, o: J, reg: string, addr: string) => ({
 
 /** Fetches everything the GujRERA project view shows. Returns null if GujRERA returned nothing usable. */
 export async function fetchDetail(id: number, coverUid: string | null): Promise<DetailData | null> {
+  if (gujreraBlocked()) return null;
   const [main, all, qpr, prog, trend, qtrs, apps, five, filings, docs, banks, col, prev, form, inv] =
     await Promise.all([
       gget<J>(`project_reg/public/getproject-details/${id}`),
@@ -207,8 +210,8 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
       fetchInventory(id),
     ]);
 
-  // Nothing at all came back: GujRERA is down or the project has no public view.
-  if (!main && !all && !form) return null;
+  // Without the two core responses this is a failed fetch, not an empty project. Saving it would wipe good data.
+  if (!main?.data || !all?.data) return null;
 
   const d = main?.data ?? {};
   const pd = d.projectDetail ?? {};
@@ -258,7 +261,8 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
   const photos = [
     ...new Set([
       ...(coverUid ? [coverUid] : []),
-      ...(photoLists as J[]).flatMap((l) => (l?.data?.photoList ?? []) as string[]),
+      // GujRERA's list can contain empty strings
+      ...(photoLists as J[]).flatMap((l) => (l?.data?.photoList ?? []) as string[]).filter(Boolean),
     ]),
   ];
 
@@ -441,11 +445,9 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
     })),
     blocks,
     amenities,
-    trend: (trend?.data ?? []).map((t: J, i: number) => ({
-      label: String(t.qtr_name),
-      sortOrder: i,
-      progressPct: Number(t.project_progress),
-    })),
+    trend: ((trend?.data ?? []) as J[])
+      .filter((t) => Number.isFinite(Number(t.project_progress)))
+      .map((t, i) => ({ label: String(t.qtr_name), sortOrder: i, progressPct: Number(t.project_progress) })),
     quarters,
     annual,
     certificates,
