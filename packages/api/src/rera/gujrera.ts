@@ -18,7 +18,9 @@ async function call<T>(path: string, init: RequestInit, attempts: number): Promi
       return (await res.json()) as T;
     } catch (e) {
       if (i === attempts - 1) {
-        console.warn(`[gujrera] failed ${path}: ${(e as Error).message}`);
+        // Node's fetch hides the real reason in `cause` (ETIMEDOUT, ECONNRESET, ENOTFOUND, ...).
+        const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+        console.warn(`[gujrera] failed ${path}: ${(e as Error).message}${cause ? ` (${cause.code ?? cause.message})` : ""}`);
         return null;
       }
       await new Promise((r) => setTimeout(r, 500 * (i + 1)));
