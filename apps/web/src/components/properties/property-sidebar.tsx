@@ -20,6 +20,7 @@ import {
 } from "@niveshghar/ui/components/select";
 import { Progress, ProgressLabel, ProgressValue } from "@niveshghar/ui/components/progress";
 import { Label } from "@niveshghar/ui/components/label";
+import { RadioGroup, RadioGroupItem } from "@niveshghar/ui/components/radio-group";
 import { ScrollArea } from "@niveshghar/ui/components/scroll-area";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
@@ -31,6 +32,7 @@ import {
   formatAsOf,
   inr,
   type InventoryMap,
+  type Recency,
   inrCompact,
   monthsSince,
   pricePerSqft,
@@ -249,9 +251,13 @@ type Props = {
   onQueryChange: (q: string) => void;
   sort: SortKey;
   onSortChange: (s: SortKey) => void;
+  recency: Recency;
+  onRecencyChange: (r: Recency) => void;
+  recentCount: number;
   hideFullyBooked: boolean;
   onHideFullyBookedChange: (v: boolean) => void;
   fullyBookedCount: number;
+  collapsed: boolean;
   inventory: InventoryMap;
   results: Property[];
   total: number;
@@ -267,7 +273,9 @@ export default function PropertySidebar(props: Props) {
   const { loading, error, query, results, total, flaggedCount, counts, hiddenTypes, selected } = props;
 
   return (
-    <aside className="flex h-full w-96 max-w-[45%] shrink-0 flex-col border-r bg-background">
+    <aside
+      className={`h-full w-96 max-w-[45%] shrink-0 flex-col border-r bg-background ${props.collapsed ? "hidden" : "flex"}`}
+    >
       {selected ? (
         <PropertyDetails p={selected} inventory={props.inventory[selected.id]} onBack={() => props.onSelect(null)} />
       ) : (
@@ -320,6 +328,23 @@ export default function PropertySidebar(props: Props) {
               Hide fully booked projects
               <span className="text-muted-foreground">{props.fullyBookedCount}</span>
             </Label>
+
+            <RadioGroup
+              value={props.recency}
+              onValueChange={(v) => props.onRecencyChange(v as Recency)}
+              aria-label="Data freshness"
+              className="gap-2"
+            >
+              <Label className="flex items-center gap-2 text-sm font-normal">
+                <RadioGroupItem value="all" />
+                All projects
+              </Label>
+              <Label className="flex items-center gap-2 text-sm font-normal">
+                <RadioGroupItem value="recent" />
+                Only up to date (updated on RERA in 2025–2026)
+                <span className="text-muted-foreground">{props.recentCount}</span>
+              </Label>
+            </RadioGroup>
 
             <Select
               value={props.sort}

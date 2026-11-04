@@ -77,6 +77,15 @@ export function isFullyBooked(inv: Inventory | undefined): boolean {
   return !!inv && inv.total > 0 && inv.unbooked === 0;
 }
 
+export type Recency = "all" | "recent";
+/** "Recent" means the promoter's latest RERA filing is from 2025 or later. */
+export const RECENT_FROM = "2025-01-01";
+
+/** True when unit data exists and was last updated on RERA in 2025 or later. */
+export function isRecent(inv: Inventory | undefined): boolean {
+  return !!inv?.asOf && inv.asOf >= RECENT_FROM;
+}
+
 /** "7 Jul 2025" */
 export function formatAsOf(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);

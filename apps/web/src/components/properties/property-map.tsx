@@ -10,6 +10,7 @@ import {
   Polygon,
   TileLayer,
   useMap,
+  ZoomControl,
   useMapEvents,
 } from "react-leaflet";
 
@@ -40,6 +41,18 @@ function FlyTo({ target }: { target: Property | null }) {
   useEffect(() => {
     if (target) map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 17), { duration: 0.6 });
   }, [map, target]);
+  return null;
+}
+
+// Leaflet only reacts to window resizes, so tell it when the sidebar changes the container size.
+function ResizeWatcher() {
+  const map = useMap();
+  useEffect(() => {
+    const el = map.getContainer();
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [map]);
   return null;
 }
 
@@ -76,12 +89,14 @@ export default function PropertyMap({ properties, inventory, selected, onSelect 
 
   return (
     <div className="relative h-full w-full">
-      <MapContainer center={AHMEDABAD} zoom={12} maxZoom={19} preferCanvas className="h-full w-full">
+      <MapContainer center={AHMEDABAD} zoom={12} maxZoom={19} preferCanvas zoomControl={false} className="h-full w-full">
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={19}
         />
+        <ZoomControl position="bottomright" />
+        <ResizeWatcher />
         <ViewTracker onChange={(zoom, bounds) => setView({ zoom, bounds })} />
 
         {visible.map((p) => {
