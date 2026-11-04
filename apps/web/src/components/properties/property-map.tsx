@@ -2,7 +2,7 @@
 import "leaflet/dist/leaflet.css";
 
 import L from "leaflet";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   CircleMarker,
   MapContainer,
@@ -15,12 +15,15 @@ import {
 } from "react-leaflet";
 
 import { colorFor, type InventoryMap, inrCompact, pricePerSqft, soldPercent } from "./constants";
+import type { MapView } from "./map-state";
 import type { Property } from "./types";
 
 const AHMEDABAD: [number, number] = [23.0225, 72.5714];
 const DEFAULT_ZOOM = 14;
 const PIN_ZOOM = 15;
 const MAX_PINS = 300;
+/** Keeps a focused project clear of the preview card on the map's right side. */
+const PREVIEW_CLEARANCE: [number, number] = [344, 24];
 
 const pinIcons = new Map<string, L.DivIcon>();
 function pinIcon(color: string) {
@@ -37,11 +40,53 @@ function pinIcon(color: string) {
   return icon;
 }
 
-function FlyTo({ target }: { target: Property | null }) {
+/**
+ * Once per `fitKey`, go back to where the user left this view. With nothing remembered, frame the
+ * projects when they arrive. Either way, then leave the map to the user.
+ */
+function FitOnce({
+  fitKey,
+  properties,
+  restored,
+  savedView,
+}: {
+  fitKey: string;
+  properties: Property[];
+  /** The map already opened at the remembered position. */
+  restored: boolean;
+  savedView: () => MapView | undefined;
+}) {
+  const map = useMap();
+  const framed = useRef<string | null>(restored ? fitKey : null);
+  // Read once per key: a pan while results load must not count as a remembered position.
+  const checked = useRef<string | null>(restored ? fitKey : null);
+  useEffect(() => {
+    if (framed.current === fitKey) return;
+    if (checked.current !== fitKey) {
+      checked.current = fitKey;
+      const saved = savedView();
+      if (saved) {
+        framed.current = fitKey;
+        map.setView([saved.lat, saved.lng], saved.zoom, { animate: false });
+        return;
+      }
+    }
+    if (properties.length === 0) return;
+    framed.current = fitKey;
+    map.fitBounds(L.latLngBounds(properties.map((p) => [p.lat, p.lng] as [number, number])), {
+      padding: [48, 48],
+      maxZoom: 16,
+    });
+  }, [map, fitKey, properties, savedView]);
+  return null;
+}
+
+/** Bring a project the user just picked into view. Restoring a saved selection never moves the map. */
+function PanToFocus({ focus }: { focus: { lat: number; lng: number } | null }) {
   const map = useMap();
   useEffect(() => {
-    if (target) map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 17), { duration: 0.6 });
-  }, [map, target]);
+    if (focus) map.panInside([focus.lat, focus.lng], { paddingTopLeft: [24, 24], paddingBottomRight: PREVIEW_CLEARANCE });
+  }, [map, focus]);
   return null;
 }
 
@@ -57,9 +102,20 @@ function ResizeWatcher() {
   return null;
 }
 
-function ViewTracker({ onChange }: { onChange: (zoom: number, bounds: L.LatLngBounds) => void }) {
+function ViewTracker({
+  onChange,
+  onMoved,
+}: {
+  onChange: (zoom: number, bounds: L.LatLngBounds) => void;
+  /** Real moves only, not the first report on mount, which is just the starting position. */
+  onMoved: (v: MapView) => void;
+}) {
   const map = useMapEvents({
-    moveend: () => onChange(map.getZoom(), map.getBounds()),
+    moveend: () => {
+      onChange(map.getZoom(), map.getBounds());
+      const c = map.getCenter();
+      onMoved({ lat: c.lat, lng: c.lng, zoom: map.getZoom() });
+    },
     zoomend: () => onChange(map.getZoom(), map.getBounds()),
   });
   useEffect(() => onChange(map.getZoom(), map.getBounds()), [map, onChange]);
@@ -70,18 +126,38 @@ type Hover = { p: Property; x: number; y: number };
 
 type Props = {
   properties: Property[];
-  /** Outlines for projects in view, sent by the server only when zoomed in. */
+  /** Outlines, sent by the server only when there are few enough. */
   polygons: Record<string, [number, number][]>;
+  /** Frame these when they arrive. Empty while the results for a new `fitKey` are still loading. */
+  fitKey: string;
+  fitTo: Property[];
+  /** The position remembered for the current `fitKey`. */
+  savedView: () => MapView | undefined;
   inventory: InventoryMap;
-  onViewChange: (v: { zoom: number; bbox: { south: number; north: number; west: number; east: number } }) => void;
   selected: Property | null;
-  onSelect: (p: Property | null) => void;
+  focus: { lat: number; lng: number } | null;
+  onViewChange: (v: { zoom: number; bbox: { south: number; north: number; west: number; east: number } }) => void;
+  onMoved: (v: MapView) => void;
+  onSelect: (p: Property) => void;
 };
 
-export default function PropertyMap({ properties, polygons, inventory, onViewChange, selected, onSelect }: Props) {
+export default function PropertyMap({
+  properties,
+  polygons,
+  fitKey,
+  fitTo,
+  savedView,
+  inventory,
+  selected,
+  focus,
+  onViewChange,
+  onMoved,
+  onSelect,
+}: Props) {
+  const [start] = useState(savedView);
   const [hover, setHover] = useState<Hover | null>(null);
   const [view, setView] = useState<{ zoom: number; bounds: L.LatLngBounds | null }>({
-    zoom: DEFAULT_ZOOM,
+    zoom: start?.zoom ?? DEFAULT_ZOOM,
     bounds: null,
   });
 
@@ -93,7 +169,14 @@ export default function PropertyMap({ properties, polygons, inventory, onViewCha
 
   return (
     <div className="relative h-full w-full">
-      <MapContainer center={AHMEDABAD} zoom={DEFAULT_ZOOM} maxZoom={19} preferCanvas zoomControl={false} className="h-full w-full">
+      <MapContainer
+        center={start ? [start.lat, start.lng] : AHMEDABAD}
+        zoom={start?.zoom ?? DEFAULT_ZOOM}
+        maxZoom={19}
+        preferCanvas
+        zoomControl={false}
+        className="h-full w-full"
+      >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -101,7 +184,10 @@ export default function PropertyMap({ properties, polygons, inventory, onViewCha
         />
         <ZoomControl position="bottomright" />
         <ResizeWatcher />
+        <FitOnce fitKey={fitKey} properties={fitTo} restored={!!start} savedView={savedView} />
+        <PanToFocus focus={focus} />
         <ViewTracker
+          onMoved={onMoved}
           onChange={(zoom, bounds) => {
             setView({ zoom, bounds });
             const r = (n: number) => Math.round(n * 1000) / 1000;
@@ -114,7 +200,6 @@ export default function PropertyMap({ properties, polygons, inventory, onViewCha
 
         {visible.map((p) => {
           const color = colorFor(p.projectType);
-          const isSel = selected?.id === p.id;
           const handlers = {
             click: () => onSelect(p),
             mouseover: (e: L.LeafletMouseEvent) => setHover({ p, x: e.containerPoint.x, y: e.containerPoint.y }),
@@ -126,14 +211,14 @@ export default function PropertyMap({ properties, polygons, inventory, onViewCha
               {polygons[p.id] && (
                 <Polygon
                   positions={polygons[p.id]!}
-                  pathOptions={{ color, weight: isSel ? 3 : 2, fillColor: color, fillOpacity: isSel ? 0.55 : 0.35 }}
+                  pathOptions={{ color, weight: 2, fillColor: color, fillOpacity: 0.35 }}
                   eventHandlers={handlers}
                 />
               )}
               {view.zoom < PIN_ZOOM && (
                 <CircleMarker
                   center={[p.lat, p.lng]}
-                  radius={isSel ? 8 : 4}
+                  radius={4}
                   pathOptions={{ color: "#fff", weight: 1, fillColor: color, fillOpacity: 0.95 }}
                   eventHandlers={handlers}
                 />
@@ -154,7 +239,15 @@ export default function PropertyMap({ properties, polygons, inventory, onViewCha
             }}
           />
         ))}
-        <FlyTo target={selected} />
+
+        {selected && (
+          <CircleMarker
+            center={[selected.lat, selected.lng]}
+            radius={11}
+            interactive={false}
+            pathOptions={{ color: "#111827", weight: 3, fill: false }}
+          />
+        )}
       </MapContainer>
 
       {hover && (
@@ -186,7 +279,7 @@ export default function PropertyMap({ properties, polygons, inventory, onViewCha
                 : "—"}
             </dd>
           </dl>
-          <p className="mt-1.5 text-xs text-muted-foreground">Click for full details</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">Click for a preview</p>
         </div>
       )}
     </div>

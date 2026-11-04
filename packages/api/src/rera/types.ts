@@ -75,8 +75,14 @@ export type SearchResult = {
   flagged: number;
 };
 
+/** A user's saved projects, newest save first. */
+export type SavedProjects = Pick<SearchResult, "markers" | "inventory" | "polygons">;
+
 /** Bulk-fetched facts about a project. Public: needs no login and no per-project GujRERA call. */
 export type ProjectBasic = {
+  project: MapProject;
+  polygon: [number, number][];
+  badCoordinates: boolean;
   regNo: string;
   promoterType: string | null;
   pinCode: string | null;

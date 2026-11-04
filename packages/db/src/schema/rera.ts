@@ -6,6 +6,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -367,4 +368,22 @@ export const projectPhoto = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [uniqueIndex("project_photo_uq").on(t.projectId, t.fileUid)],
+);
+
+/** Junction between `user` and `project`: the properties a user has saved. */
+export const userProjects = pgTable(
+  "user_projects",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    projectId: integer("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    createdAt: stamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.projectId] }),
+    index("user_projects_user_created_idx").on(t.userId, t.createdAt),
+  ],
 );

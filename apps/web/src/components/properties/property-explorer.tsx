@@ -1,13 +1,17 @@
 "use client";
 import { Button } from "@niveshghar/ui/components/button";
-import { Loader2Icon, PanelLeftIcon } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Loader2Icon, PanelLeftIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { authClient } from "@/lib/auth-client";
 import { trpc } from "@/utils/trpc";
 
 import { type Recency, type SortKey, sortProperties } from "./constants";
+import { patchSlot, readFilters, readSlot, saveFilters, scopeFor } from "./map-state";
 import PropertyMap from "./property-map";
+import PropertyPreview from "./property-preview";
 import PropertySidebar from "./property-sidebar";
 import type { Property } from "./types";
 
@@ -22,45 +26,92 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-export default function PropertyExplorer() {
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<Property | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
-  const [hideFullyBooked, setHideFullyBooked] = useState(true);
-  const [recency, setRecency] = useState<Recency>("all");
-  const [sort, setSort] = useState<SortKey>("relevance");
-  const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(new Set());
-  const [view, setView] = useState<View | null>(null);
+/** Above the server's outline threshold, so results get outlines whenever there are few enough. */
+const ALWAYS_OUTLINE_ZOOM = 20;
 
-  // The server only sends what is in the map view (or matches the search), so ask again when it changes.
+export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q: string }) {
+  const router = useRouter();
+  const savedMode = mode === "saved";
+  // The whole map with no search: the server sends only what is in view, so ask again when it moves.
+  const browsing = !savedMode && !q;
+  const { data: session, isPending: sessionPending } = authClient.useSession();
+  const signedIn = !!session;
+  const [draft, setDraft] = useState(q);
+  // This component only runs in the browser (see property-map-loader), so storage is safe to read here.
+  const [remembered] = useState(readFilters);
+  const [collapsed, setCollapsed] = useState(remembered.collapsed);
+  const [hideFullyBooked, setHideFullyBooked] = useState(remembered.hideFullyBooked);
+  const [recency, setRecency] = useState<Recency>(remembered.recency);
+  const [sort, setSort] = useState<SortKey>(remembered.sort);
+  const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(() => new Set(remembered.hiddenTypes));
+  const [view, setView] = useState<View | null>(null);
   const debouncedView = useDebounced(view, 300);
-  const debouncedQuery = useDebounced(query.trim(), 250);
+  const scope = scopeFor(mode, q);
+  const [selectedId, setSelectedId] = useState(() => readSlot(scope).selectedId ?? null);
+  const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    saveFilters({ collapsed, hideFullyBooked, recency, sort, hiddenTypes: [...hiddenTypes] });
+  }, [collapsed, hideFullyBooked, recency, sort, hiddenTypes]);
+
+  // Each search, the whole map and the Saved tab keep their own open project.
+  useEffect(() => setSelectedId(readSlot(scope).selectedId ?? null), [scope]);
+
+  // The URL owns the search, so back, forward and shared links land on the same results.
+  useEffect(() => setDraft(q), [q]);
+
   const search = useQuery({
     ...trpc.rera.search.queryOptions({
-      bbox: debouncedView?.bbox,
-      query: debouncedQuery || undefined,
-      zoom: debouncedView?.zoom ?? 14,
+      ...(browsing
+        ? { bbox: debouncedView?.bbox, zoom: debouncedView?.zoom ?? 14 }
+        : { query: q, zoom: ALWAYS_OUTLINE_ZOOM }),
       hiddenTypes: [...hiddenTypes].sort(),
       hideFullyBooked,
       recentOnly: recency === "recent",
     }),
-    enabled: !!debouncedView,
-    placeholderData: keepPreviousData, // keep the old markers on screen while the next view loads
+    enabled: !savedMode && (!browsing || !!debouncedView),
+    placeholderData: keepPreviousData, // keep the old markers on screen while the next results load
     staleTime: 60_000,
   });
+  const savedQuery = useQuery({ ...trpc.rera.saved.queryOptions(), enabled: savedMode && signedIn });
   const data = search.data;
-  // Also true during the short debounce after the map moves, so feedback is instant.
-  const updating = !!view && (search.isFetching || view !== debouncedView || query.trim() !== debouncedQuery);
-  const inventory = data?.inventory ?? {};
-  const error = search.error ? search.error.message : null;
+  const needsLogin = savedMode && !sessionPending && !signedIn;
+  const savedData = signedIn ? savedQuery.data : undefined;
+  const updating = savedMode ? savedQuery.isFetching : search.isFetching || (browsing && view !== debouncedView);
+  const inventory = (savedMode ? savedData?.inventory : data?.inventory) ?? {};
+  const failure = savedMode ? savedQuery.error : search.error;
+  const error = failure ? failure.message : null;
+  const loading = savedMode ? !needsLogin && !savedData && !error : !data && !error;
 
-  const results = sortProperties(data?.markers ?? [], sort, inventory);
+  // Saved projects are all in the browser, so the search box filters them as you type.
+  const needle = draft.trim().toLowerCase();
+  const savedMarkers = savedData?.markers ?? [];
+  const markers = savedMode
+    ? savedMarkers.filter((p) => !needle || [p.name, p.promoter, p.address].some((f) => f?.toLowerCase().includes(needle)))
+    : (data?.markers ?? []);
+  const results = sortProperties(markers, sort, inventory);
   const counts = new Map(Object.entries(data?.counts.byType ?? {}));
 
-  // Selecting a project (e.g. clicking the map) re-opens the sidebar so its details are visible.
-  const select = (p: Property | null) => {
-    setSelected(p);
-    if (p) setCollapsed(false);
+  const select = (p: Property) => {
+    setSelectedId(p.id);
+    setFocus({ lat: p.lat, lng: p.lng });
+    patchSlot(scope, { selectedId: p.id });
+  };
+
+  const closePreview = () => {
+    setSelectedId(null);
+    patchSlot(scope, { selectedId: null });
+  };
+
+  const submit = () => {
+    if (savedMode) return;
+    const next = draft.trim();
+    router.push(next ? `/map?q=${encodeURIComponent(next)}` : "/map");
+  };
+
+  const clear = () => {
+    setDraft("");
+    if (!savedMode && !browsing) router.push("/map");
   };
 
   const toggleType = (t: string) =>
@@ -73,11 +124,16 @@ export default function PropertyExplorer() {
   return (
     <div className="flex h-full w-full">
       <PropertySidebar
-        loading={!data && !error}
+        mode={mode}
+        browsing={browsing}
+        needsLogin={needsLogin}
+        loading={loading}
         fetching={updating}
         error={error}
-        query={query}
-        onQueryChange={setQuery}
+        query={draft}
+        onQueryChange={setDraft}
+        onQuerySubmit={submit}
+        onQueryClear={clear}
         sort={sort}
         recency={recency}
         onRecencyChange={setRecency}
@@ -88,24 +144,30 @@ export default function PropertyExplorer() {
         inventory={inventory}
         onSortChange={setSort}
         results={results}
-        total={data?.counts.total ?? 0}
-        flaggedCount={data?.flagged ?? 0}
+        selectedId={selectedId}
+        onSelect={select}
+        total={savedMode ? savedMarkers.length : (data?.counts.total ?? 0)}
+        flaggedCount={0}
         counts={counts}
         hiddenTypes={hiddenTypes}
         onToggleType={toggleType}
-        selected={selected}
-        onSelect={select}
         collapsed={collapsed}
       />
-      <div className="relative min-w-0 flex-1">
+      <div className="relative isolate min-w-0 flex-1">
         <PropertyMap
           properties={results}
-          polygons={data?.polygons ?? {}}
-          inventory={inventory}
+          polygons={(savedMode ? savedData?.polygons : data?.polygons) ?? {}}
+          fitKey={scope}
+          fitTo={browsing || (!savedMode && search.isPlaceholderData) ? [] : results}
+          savedView={() => readSlot(scope).view}
           onViewChange={setView}
-          selected={selected}
+          onMoved={(v) => patchSlot(scope, { view: v })}
+          inventory={inventory}
+          selected={results.find((p) => p.id === selectedId) ?? null}
+          focus={focus}
           onSelect={select}
         />
+        {selectedId != null && <PropertyPreview key={selectedId} id={selectedId} onClose={closePreview} />}
         {updating && (
           <div
             role="status"
@@ -113,7 +175,7 @@ export default function PropertyExplorer() {
             className="pointer-events-none absolute top-3 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-2 border bg-background px-3 py-1.5 text-xs shadow-md"
           >
             <Loader2Icon className="size-3.5 animate-spin" />
-            {data ? "Updating projects…" : "Loading projects…"}
+            {loading ? "Loading projects…" : "Updating projects…"}
           </div>
         )}
         {/* Tab attached to the sidebar's right edge; same surface colors as the sidebar. */}

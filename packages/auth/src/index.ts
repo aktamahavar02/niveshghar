@@ -20,6 +20,8 @@ export function createAuth() {
       "niveshghar://",
       "exp://",
       "http://localhost:8081",
+      // The local web app. Without this, login and profile edits fail locally with "Invalid origin".
+      ...(env.NODE_ENV === "production" ? [] : ["http://localhost:3001", "http://127.0.0.1:3001"]),
     ],
     emailAndPassword: {
       enabled: true,

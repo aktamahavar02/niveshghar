@@ -18,12 +18,6 @@ import { fmtDate, toDate, type ProjectDetail, type Quarter } from "./detail";
 import { photoUrl } from "./photos";
 import type { Property } from "./types";
 
-/** Bulk-fetched facts for a project. Public, no GujRERA call. `undefined` while loading. */
-export function useBasic(p: Property) {
-  const q = useQuery({ ...trpc.rera.basic.queryOptions({ id: p.id }), staleTime: 5 * 60_000 });
-  return q.data;
-}
-
 export type DetailState = {
   auth: "pending" | "signed-in" | "signed-out";
   /** `undefined` while loading, `null` if there is no copy and none could be fetched. */
@@ -79,14 +73,18 @@ export function useDetail(p: Property): DetailState {
   };
 }
 
-export function LoginPrompt() {
+export function LoginPrompt({
+  title = "Login to see more details",
+  description = "Construction progress, RERA compliance, promoter, documents and unit-wise booking are available after you log in.",
+}: {
+  title?: string;
+  description?: string;
+}) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Login to see more details</CardTitle>
-        <CardDescription>
-          Construction progress, RERA compliance, promoter, documents and unit-wise booking are available after you log in.
-        </CardDescription>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
         <Button size="sm" nativeButton={false} render={<Link href="/login" />}>

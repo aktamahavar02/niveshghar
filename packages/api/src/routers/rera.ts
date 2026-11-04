@@ -4,7 +4,15 @@ import z from "zod";
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { detailDataSchema } from "../rera/detail-schema";
 import { getDetailView, submitDetail } from "../rera/service";
-import { countFlagged, readBasic, readPolygons, searchScope } from "../rera/store";
+import {
+  countFlagged,
+  readBasic,
+  readPolygons,
+  readSavedIds,
+  readSavedProjects,
+  searchScope,
+  setProjectSaved,
+} from "../rera/store";
 import { RECENT_FROM, typeKey, type Inventory, type SearchResult } from "../rera/types";
 
 const projectId = z.object({ id: z.number().int().positive() });
@@ -91,5 +99,19 @@ export const reraRouter = router({
       }
       if (outcome === "rejected") throw new TRPCError({ code: "BAD_REQUEST", message: "Project data was not accepted" });
       return { outcome };
+    }),
+
+  /** Ids the signed-in user has saved, to mark them across the map and list. */
+  savedIds: protectedProcedure.query(({ ctx }) => readSavedIds(ctx.session.user.id)),
+
+  /** The signed-in user's saved projects, for the Saved tab. */
+  saved: protectedProcedure.query(({ ctx }) => readSavedProjects(ctx.session.user.id)),
+
+  setSaved: protectedProcedure
+    .input(projectId.extend({ saved: z.boolean() }))
+    .mutation(async ({ input, ctx }) => {
+      const ok = await setProjectSaved(ctx.session.user.id, input.id, input.saved);
+      if (!ok) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });
+      return { saved: input.saved };
     }),
 });

@@ -1,6 +1,6 @@
 import { db } from "@niveshghar/db";
 import * as t from "@niveshghar/db/schema/rera";
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
 
 import type { DetailData } from "./detail-fetch";
 import type {
@@ -12,6 +12,7 @@ import type {
   ProjectDetail,
   Quarter,
   QuarterStatus,
+  SavedProjects,
   SearchInput,
 } from "./types";
 import { RECENT_FROM } from "./types";
@@ -201,11 +202,17 @@ export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
     : input.bbox
       ? sql`p.lat between ${input.bbox.south} and ${input.bbox.north} and p.lng between ${input.bbox.west} and ${input.bbox.east}`
       : sql`true`;
+  return projectRows(sql`${where}`, sql`p.id`);
+}
+
+/** Lean projects with their latest inventory. `where` and `orderBy` may use alias `p`, and `up` if joined. */
+async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``) {
   const res = await db.execute(sql`
     select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng,
            p.unit_area_min_m2, p.unit_area_max_m2, p.unit_cost_min, p.unit_cost_max,
            i.total, i.booked, i.unbooked, i.as_of
     from project p
+    ${join}
     left join lateral (
       select s.total, s.booked, s.unbooked, s.as_of
       from inventory_snapshot s
@@ -214,7 +221,7 @@ export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
       limit 1
     ) i on true
     where p.bad_coordinates = false and ${where}
-    order by p.id
+    order by ${orderBy}
   `);
   const n = (v: unknown) => (v == null ? null : Number(v));
   return (res.rows as Record<string, any>[]).map((r) => ({
@@ -240,6 +247,45 @@ export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
             blocks: [],
           } satisfies Inventory),
   }));
+}
+
+/** A user's saved projects, newest save first. */
+export async function readSavedProjects(userId: string): Promise<SavedProjects> {
+  const rows = await projectRows(
+    sql`up.user_id = ${userId}`,
+    sql`up.created_at desc`,
+    sql`join user_projects up on up.project_id = p.id`,
+  );
+  const inventory: Record<string, Inventory> = {};
+  for (const r of rows) if (r.inventory) inventory[r.project.id] = r.inventory;
+  return {
+    markers: rows.map((r) => r.project),
+    inventory,
+    // The map fits to these, so the current zoom does not matter.
+    polygons: await readPolygons(rows.map((r) => r.project.id), Number.POSITIVE_INFINITY),
+  };
+}
+
+export async function readSavedIds(userId: string): Promise<number[]> {
+  const rows = await db
+    .select({ id: t.userProjects.projectId })
+    .from(t.userProjects)
+    .where(eq(t.userProjects.userId, userId));
+  return rows.map((r) => r.id);
+}
+
+/** Save or unsave. Repeating either is harmless. Returns false if the project does not exist. */
+export async function setProjectSaved(userId: string, projectId: number, saved: boolean): Promise<boolean> {
+  if (!saved) {
+    await db
+      .delete(t.userProjects)
+      .where(and(eq(t.userProjects.userId, userId), eq(t.userProjects.projectId, projectId)));
+    return true;
+  }
+  const [p] = await db.select({ id: t.project.id }).from(t.project).where(eq(t.project.id, projectId));
+  if (!p) return false;
+  await db.insert(t.userProjects).values({ userId, projectId }).onConflictDoNothing();
+  return true;
 }
 
 export async function countFlagged(): Promise<number> {
@@ -270,17 +316,7 @@ export async function latestProjectFetch(): Promise<Date | null> {
 
 /** Bulk-fetched facts for one project, with the latest inventory and its block breakdown. */
 export async function readBasic(projectId: number): Promise<ProjectBasic | null> {
-  const [p] = await db
-    .select({
-      regNo: t.project.regNo,
-      promoterType: t.project.promoterType,
-      pinCode: t.project.pinCode,
-      period: t.project.registrationPeriod,
-      description: t.project.description,
-      coverUid: t.project.coverImageUid,
-    })
-    .from(t.project)
-    .where(eq(t.project.id, projectId));
+  const [p] = await db.select().from(t.project).where(eq(t.project.id, projectId));
   if (!p) return null;
   const [snap] = await db
     .select()
@@ -292,7 +328,25 @@ export async function readBasic(projectId: number): Promise<ProjectBasic | null>
     ? await db.select().from(t.inventoryBlockSnapshot).where(eq(t.inventoryBlockSnapshot.snapshotId, snap.id))
     : [];
   return {
-    ...p,
+    project: {
+      id: p.id,
+      name: p.name,
+      promoter: p.promoterName,
+      projectType: p.projectType,
+      address: p.address,
+      lat: p.lat ?? 0,
+      lng: p.lng ?? 0,
+      areaRange: [p.unitAreaMinM2, p.unitAreaMaxM2],
+      costRange: [p.unitCostMin, p.unitCostMax],
+    },
+    polygon: p.polygon ?? [],
+    badCoordinates: p.badCoordinates,
+    regNo: p.regNo,
+    promoterType: p.promoterType,
+    pinCode: p.pinCode,
+    period: p.registrationPeriod,
+    description: p.description,
+    coverUid: p.coverImageUid,
     inventory: snap
       ? {
           total: snap.total,

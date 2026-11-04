@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import "../index.css";
-import Header from "@/components/header";
+import AppSidebar from "@/components/app-sidebar";
 import Providers from "@/components/providers";
 
 const geistSans = Geist({
@@ -29,9 +29,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <Providers>
-          <div className="grid grid-rows-[auto_1fr] h-svh">
-            <Header />
-            {children}
+          <div className="flex h-svh">
+            <AppSidebar />
+            <main className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</main>
           </div>
         </Providers>
       </body>

@@ -103,6 +103,8 @@ export function monthsSince(iso: string, now = Date.now()): number {
 }
 
 export const STALE_AFTER_MONTHS = 12;
+/** No RERA update for this long is flagged in red in the map preview. */
+export const OVERDUE_AFTER_MONTHS = 24;
 
 /** Returns a sorted copy. Projects without the sort value always go last. */
 export function sortProperties(list: Property[], key: SortKey, inventory: InventoryMap): Property[] {

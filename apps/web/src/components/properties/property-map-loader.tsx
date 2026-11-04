@@ -8,6 +8,6 @@ const PropertyExplorer = dynamic(() => import("./property-explorer"), {
   loading: () => <Skeleton className="h-full w-full" />,
 });
 
-export default function PropertyExplorerLoader() {
-  return <PropertyExplorer />;
+export default function PropertyExplorerLoader({ mode = "map", q = "" }: { mode?: "map" | "saved"; q?: string }) {
+  return <PropertyExplorer mode={mode} q={q} />;
 }
