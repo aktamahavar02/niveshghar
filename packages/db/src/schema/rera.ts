@@ -397,3 +397,14 @@ export const userProjects = pgTable(
     index("user_projects_user_created_idx").on(t.userId, t.createdAt),
   ],
 );
+
+/** What OpenStreetMap shows around a project (see packages/api/src/rera/nearby.ts). Refreshed monthly. */
+export const projectNearby = pgTable("project_nearby", {
+  projectId: integer("project_id")
+    .primaryKey()
+    .references(() => project.id, { onDelete: "cascade" }),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  fetchedAt: stamp("fetched_at").notNull().defaultNow(),
+  /** The user whose browser fetched it; null for the bulk script. */
+  fetchedBy: text("fetched_by"),
+});

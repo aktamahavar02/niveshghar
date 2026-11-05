@@ -22,6 +22,7 @@
     "fetch:gujrera": "tsx scripts/fetch-gujrera.ts",
     "fetch:gujrera:inventory": "tsx scripts/fetch-gujrera-inventory.ts",
     "fetch:gujrera:detail": "tsx scripts/fetch-gujrera-detail.ts",
+    "fetch:nearby": "tsx scripts/fetch-nearby.ts",
     "env:preview": "tsx scripts/sync-vercel-env.ts preview",
     "env:production": "tsx scripts/sync-vercel-env.ts production",
     "deploy": "vercel deploy",

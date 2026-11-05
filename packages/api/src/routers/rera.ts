@@ -3,7 +3,8 @@ import z from "zod";
 
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { detailDataSchema } from "../rera/detail-schema";
-import { getDetailView, submitDetail } from "../rera/service";
+import { nearbyDataSchema } from "../rera/nearby";
+import { getDetailView, getNearbyView, submitDetail, submitNearby } from "../rera/service";
 import {
   countFlagged,
   readBasic,
@@ -99,6 +100,26 @@ export const reraRouter = router({
         throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many project refreshes. Try again in a few minutes." });
       }
       if (outcome === "rejected") throw new TRPCError({ code: "BAD_REQUEST", message: "Project data was not accepted" });
+      return { outcome };
+    }),
+
+  /** What is around a project (saved copy; public, it is OpenStreetMap data). */
+  nearby: publicProcedure.input(projectId).query(async ({ input }) => {
+    const view = await getNearbyView(input.id);
+    if (!view) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });
+    return view;
+  }),
+
+  /** Nearby places a signed-in user's browser fetched from OpenStreetMap, because `nearby` said it is due. */
+  submitNearby: protectedProcedure
+    .input(projectId.extend({ data: nearbyDataSchema }))
+    .mutation(async ({ input, ctx }) => {
+      const outcome = await submitNearby(ctx.session.user.id, input.id, input.data);
+      if (outcome === "not-found") throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });
+      if (outcome === "no-location") throw new TRPCError({ code: "BAD_REQUEST", message: "Project has no map location" });
+      if (outcome === "rate-limited") {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many lookups. Try again in a few minutes." });
+      }
       return { outcome };
     }),
 

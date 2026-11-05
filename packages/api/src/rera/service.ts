@@ -1,5 +1,14 @@
 import type { DetailData } from "./detail-fetch";
-import { getDetailMeta, readDetail, recentSubmissionCount, saveDetail } from "./store";
+import { NEARBY_TTL_MS, type NearbyData } from "./nearby";
+import {
+  getDetailMeta,
+  readDetail,
+  readNearby,
+  recentNearbyCount,
+  recentSubmissionCount,
+  saveDetail,
+  saveNearby,
+} from "./store";
 import type { DetailView } from "./types";
 
 /** A project's detail is refreshed at most once per 24 hours. */
@@ -43,5 +52,42 @@ export async function submitDetail(
   // The cover image comes from the bulk list, which the browser does not have.
   const photos = [...new Set([...(meta.coverImageUid ? [meta.coverImageUid] : []), ...data.photos])];
   await saveDetail(id, { ...data, photos }, userId);
+  return "saved";
+}
+
+export type NearbyView = {
+  /** The project has a usable map point, so there is something to look up. */
+  located: boolean;
+  data: NearbyData | null;
+  fetchedAt: string | null;
+  /** Missing or older than a month: a signed-in browser should fetch it. */
+  needsRefresh: boolean;
+};
+
+/** The saved nearby places, and whether the viewer's browser should refresh them. Null if the project is unknown. */
+export async function getNearbyView(id: number): Promise<NearbyView | null> {
+  const n = await readNearby(id);
+  if (!n) return null;
+  const fresh = !!n.fetchedAt && Date.now() - n.fetchedAt.getTime() < NEARBY_TTL_MS;
+  return {
+    located: n.located,
+    data: n.data,
+    fetchedAt: n.fetchedAt?.toISOString() ?? null,
+    needsRefresh: n.located && !fresh,
+  };
+}
+
+export type NearbyOutcome = "saved" | "already-fresh" | "not-found" | "no-location" | "rate-limited";
+
+/** Per user, like project details: one account cannot rewrite many projects quickly. */
+export const NEARBY_SUBMIT_LIMIT = 30;
+
+export async function submitNearby(userId: string, id: number, data: NearbyData): Promise<NearbyOutcome> {
+  const n = await readNearby(id);
+  if (!n) return "not-found";
+  if (!n.located) return "no-location";
+  if (n.fetchedAt && Date.now() - n.fetchedAt.getTime() < NEARBY_TTL_MS) return "already-fresh";
+  if ((await recentNearbyCount(userId, SUBMIT_WINDOW_MS)) >= NEARBY_SUBMIT_LIMIT) return "rate-limited";
+  await saveNearby(id, data, userId);
   return "saved";
 }

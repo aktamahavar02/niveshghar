@@ -3,6 +3,7 @@ import * as t from "@niveshghar/db/schema/rera";
 import { and, asc, desc, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
 
 import type { DetailData } from "./detail-fetch";
+import type { NearbyData } from "./nearby";
 import type {
   Inventory,
   MapProject,
@@ -660,5 +661,62 @@ export async function projectsNeedingDetail(opts: { all?: boolean; limit?: numbe
   return (res.rows as { id: number; cover_image_uid: string | null }[]).map((r) => ({
     id: r.id,
     coverUid: r.cover_image_uid,
+  }));
+}
+
+/** Saved nearby places for a project, with its map point (null when it has no usable location). */
+export async function readNearby(id: number) {
+  const [p] = await db
+    .select({ lat: t.project.lat, lng: t.project.lng, bad: t.project.badCoordinates })
+    .from(t.project)
+    .where(eq(t.project.id, id));
+  if (!p) return null;
+  const [n] = await db
+    .select({ data: t.projectNearby.data, fetchedAt: t.projectNearby.fetchedAt })
+    .from(t.projectNearby)
+    .where(eq(t.projectNearby.projectId, id));
+  return {
+    located: p.lat != null && p.lng != null && !p.bad,
+    data: (n?.data as NearbyData | undefined) ?? null,
+    fetchedAt: n?.fetchedAt ?? null,
+  };
+}
+
+export async function saveNearby(id: number, data: NearbyData, userId: string | null) {
+  const row = { projectId: id, data, fetchedAt: new Date(), fetchedBy: userId };
+  await db
+    .insert(t.projectNearby)
+    .values(row)
+    .onConflictDoUpdate({ target: t.projectNearby.projectId, set: { data, fetchedAt: row.fetchedAt, fetchedBy: userId } });
+}
+
+export async function recentNearbyCount(userId: string, windowMs: number): Promise<number> {
+  const [r] = await db
+    .select({ c: sql<number>`count(*)::int` })
+    .from(t.projectNearby)
+    .where(and(eq(t.projectNearby.fetchedBy, userId), gt(t.projectNearby.fetchedAt, new Date(Date.now() - windowMs))));
+  return r?.c ?? 0;
+}
+
+/** Plottable projects with no nearby data or a copy older than the TTL, most useful first. For the bulk script. */
+export async function projectsNeedingNearby(opts: { all?: boolean; limit?: number }) {
+  const res = await db.execute(sql`
+    select p.id, p.lat, p.lng
+    from project p
+    left join project_nearby n on n.project_id = p.id
+    left join lateral (
+      select s.unbooked, s.as_of from inventory_snapshot s
+      where s.project_id = p.id order by s.fetched_at desc limit 1
+    ) i on true
+    where p.lat is not null and p.bad_coordinates = false
+      and (n.fetched_at is null or n.fetched_at < now() - interval '30 days')
+      ${opts.all ? sql`` : sql`and i.unbooked > 0 and i.as_of >= ${RECENT_FROM}`}
+    order by i.as_of desc nulls last, p.id
+    ${opts.limit ? sql`limit ${opts.limit}` : sql``}
+  `);
+  return (res.rows as { id: number; lat: string; lng: string }[]).map((r) => ({
+    id: r.id,
+    lat: Number(r.lat),
+    lng: Number(r.lng),
   }));
 }

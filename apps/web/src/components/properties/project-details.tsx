@@ -30,6 +30,8 @@ import {
 } from "./constants";
 import { fmtDate, type ProjectDetail } from "./detail";
 import { LoginPrompt, ProfileTab, ProgressTab, PromotersTab, SummaryExtras, useDetail } from "./detail-tabs";
+// Nearby places card: switched off for now. Re-enable together with the line in the Summary tab below.
+// import NearbyCard from "./nearby-card";
 import { photoUrl } from "./photos";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
@@ -307,6 +309,10 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             )}
           </CardContent>
         </Card>
+
+        {/* Nearby places: not needed for now. Uncomment (and the import above) to bring it back.
+        {loc && <NearbyCard id={p.id} point={loc} />}
+        */}
 
         <Card>
           <CardHeader>
