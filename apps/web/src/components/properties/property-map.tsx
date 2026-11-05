@@ -23,8 +23,6 @@ const AHMEDABAD: [number, number] = [23.0225, 72.5714];
 const DEFAULT_ZOOM = 14;
 const PIN_ZOOM = 15;
 const MAX_PINS = 300;
-/** Keeps a focused project clear of the preview card on the map's right side. */
-const PREVIEW_CLEARANCE: [number, number] = [344, 24];
 
 const pinIcons = new Map<string, L.DivIcon>();
 function pinIcon(color: string) {
@@ -83,11 +81,34 @@ function FitOnce({
   return null;
 }
 
-/** Bring a project the user just picked into view. Restoring a saved selection never moves the map. */
-function PanToFocus({ focus }: { focus: { lat: number; lng: number } | null }) {
+/** Zoom the map lands on when a project is picked, close enough to see the streets around it. */
+const FOCUS_ZOOM = 16;
+/** Width of the preview card on the right; the project is centred in the free space beside it. */
+const PREVIEW_WIDTH = 344;
+
+/**
+ * When the user picks a project, fly to it in one continuous move: up and out, across, then down onto it,
+ * so the eye can follow the whole way. The project ends up in the middle of the part of the map the preview
+ * card does not cover. Restoring a saved selection never moves the map (`focus` stays null then). Picking
+ * another project mid-flight starts a new flight from where the camera is.
+ */
+function GlideToFocus({ focus }: { focus: { lat: number; lng: number } | null }) {
   const map = useMap();
   useEffect(() => {
-    if (focus) map.panInside([focus.lat, focus.lng], { paddingTopLeft: [24, 24], paddingBottomRight: PREVIEW_CLEARANCE });
+    if (!focus) return;
+    const target = L.latLng(focus.lat, focus.lng);
+    const zoom = Math.min(map.getMaxZoom(), Math.max(map.getZoom(), FOCUS_ZOOM));
+    // Shift the centre so the project sits in the middle of the uncovered area, if the map is wide enough.
+    const shift = map.getSize().x > 760 ? PREVIEW_WIDTH / 2 : 0;
+    const center = map.unproject(map.project(target, zoom).add([shift, 0]), zoom);
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      map.setView(center, zoom, { animate: false });
+      return;
+    }
+    // Slow enough to track: a hop across the neighbourhood takes about 2s, a trip across the state up to 5s.
+    const km = map.distance(map.getCenter(), target) / 1000;
+    map.flyTo(center, zoom, { duration: Math.min(5, 1.9 + Math.log10(1 + km) * 1.2) });
   }, [map, focus]);
   return null;
 }
@@ -188,7 +209,7 @@ export default function PropertyMap({
         <ZoomControl position="bottomright" />
         <ResizeWatcher />
         <FitOnce fitKey={fitKey} properties={fitTo} restored={!!start} savedView={savedView} />
-        <PanToFocus focus={focus} />
+        <GlideToFocus focus={focus} />
         <ViewTracker
           onMoved={onMoved}
           onChange={(zoom, bounds) => {
