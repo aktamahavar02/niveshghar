@@ -76,8 +76,11 @@ export type SortKey =
   | "sold-desc"
   | "sold-asc";
 
-export const sortOptions = (unit: AreaUnit): { value: SortKey; label: string }[] => [
-  { value: "relevance", label: "Default" },
+/** Projects listed at a time in the sidebar; "Show more" adds this many again. */
+export const PAGE_SIZE = 50;
+
+export const sortOptions = (unit: AreaUnit, searching = false): { value: SortKey; label: string }[] => [
+  { value: "relevance", label: searching ? "Best match" : "Default" },
   { value: "cost-asc", label: "Cost: low to high" },
   { value: "cost-desc", label: "Cost: high to low" },
   { value: "ppsf-asc", label: `₹/${AREA_UNIT_INFO[unit].short}: low to high` },

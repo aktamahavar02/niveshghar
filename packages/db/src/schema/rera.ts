@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   date,
@@ -86,6 +87,13 @@ export const project = pgTable(
     address: text("address"),
     pinCode: varchar("pin_code", { length: 6 }),
     district: varchar("district"),
+    /**
+     * Name, promoter, address and registration number as lower-case words separated by single spaces.
+     * Maintained by the database; the text search matches against it.
+     */
+    searchText: text("search_text").generatedAlwaysAs(
+      sql`regexp_replace(lower(coalesce(name, '') || ' ' || coalesce(promoter_name, '') || ' ' || coalesce(address, '') || ' ' || coalesce(reg_no, '')), '[^[:alnum:]]+', ' ', 'g')`,
+    ),
     lat: numeric("lat", { precision: 9, scale: 6, mode: "number" }),
     lng: numeric("lng", { precision: 9, scale: 6, mode: "number" }),
     badCoordinates: boolean("bad_coordinates").notNull().default(false),
@@ -147,6 +155,8 @@ export const project = pgTable(
     index("project_promoter_idx").on(t.promoterId),
     index("project_type_idx").on(t.projectType),
     index("project_geo_idx").on(t.lat, t.lng),
+    // Speeds the text search: LIKE and typo matching on the normalized words.
+    index("project_search_trgm_idx").using("gin", t.searchText.op("gin_trgm_ops")),
   ],
 );
 

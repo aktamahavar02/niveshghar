@@ -1,0 +1,1 @@
+CREATE INDEX "project_search_trgm_idx" ON "project" USING gin ("search_text" gin_trgm_ops);

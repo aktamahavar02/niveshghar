@@ -31,6 +31,7 @@ import {
   hasLocation,
   type InventoryMap,
   inrCompact,
+  PAGE_SIZE,
   pricePerArea,
   type Recency,
   type SortKey,
@@ -46,7 +47,6 @@ import TypeDot from "./type-dot";
 import { useAreaUnit } from "./use-area-unit";
 import type { Property } from "./types";
 
-const LIST_LIMIT = 100;
 
 type Props = {
   /** `saved` shows only the user's saved projects, so the map-view filters do not apply. */
@@ -71,6 +71,16 @@ type Props = {
   collapsed: boolean;
   inventory: InventoryMap;
   results: Property[];
+  /** The submitted search, empty when browsing the map. */
+  searchTerm: string;
+  /** How many of `results` the list shows. */
+  shown: number;
+  onShowMore: () => void;
+  /** Nothing matched exactly; these are the closest spellings. */
+  closeMatch: boolean;
+  /** Matches the filters hide. */
+  hiddenByFilters: number;
+  onShowAllFilters: () => void;
   selectedId: number | null;
   onSelect: (p: Property) => void;
   total: number;
@@ -87,7 +97,8 @@ export default function PropertySidebar(props: Props) {
   const { loading, error, query, results, total, flaggedCount, counts, hiddenTypes } = props;
   const savedMode = props.mode === "saved";
   const unit = useAreaUnit();
-  const sortChoices = sortOptions(unit);
+  const searching = props.searchTerm.length > 0;
+  const sortChoices = sortOptions(unit, searching);
 
   return (
     <aside
@@ -201,9 +212,19 @@ export default function PropertySidebar(props: Props) {
                     ? props.needsLogin
                       ? "Login required"
                       : `${results.length} of ${total} saved`
-                    : `${results.length} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`}
+                    : props.closeMatch
+                      ? `No exact match for "${props.searchTerm}". Showing ${total} close ${total === 1 ? "match" : "matches"}${props.fetching ? " · updating…" : ""}`
+                      : `${results.length} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`}
               {flaggedCount > 0 && ` · ${flaggedCount} without map location`}
             </p>
+            {!savedMode && !loading && !error && props.hiddenByFilters > 0 && (
+              <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                {props.hiddenByFilters} hidden by filters
+                <Button variant="link" size="xs" className="h-auto p-0" onClick={props.onShowAllFilters}>
+                  Show all
+                </Button>
+              </p>
+            )}
           </div>
           <Separator />
           <ScrollArea className="min-h-0 flex-1">
@@ -220,19 +241,33 @@ export default function PropertySidebar(props: Props) {
             ) : results.length === 0 ? (
               <Empty>
                 <EmptyHeader>
-                  <EmptyTitle>{savedMode && total === 0 ? "No saved properties yet" : "No projects found"}</EmptyTitle>
+                  <EmptyTitle>
+                    {savedMode && total === 0
+                      ? "No saved properties yet"
+                      : searching && [...props.searchTerm.replace(/[^\p{L}\p{N}]/gu, "")].length < 2
+                        ? "Type a little more"
+                        : searching && total === 0
+                          ? `No projects match "${props.searchTerm}"`
+                          : "No projects found"}
+                  </EmptyTitle>
                   <EmptyDescription>
                     {savedMode
                       ? total === 0
                         ? "Search for a project and press Save."
                         : "Try a different search."
-                      : "Try a different search or change the filters."}
+                      : searching && [...props.searchTerm.replace(/[^\p{L}\p{N}]/gu, "")].length < 2
+                        ? "Use at least two letters: a locality, project, promoter or RERA number."
+                        : searching && total === 0
+                          ? "Try fewer words, a locality name, a promoter name or a RERA number."
+                          : total > 0
+                            ? "Every match is hidden by the filters. Use Show all above."
+                            : "Nothing here yet. Move the map or search for a place."}
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
               <ul className="flex flex-col">
-                {results.slice(0, LIST_LIMIT).map((p) => (
+                {results.slice(0, props.shown).map((p) => (
                   <li key={p.id} className="relative">
                     <SaveButton projectId={p.id} className="absolute top-1.5 right-1.5 z-10" />
                     <Link
@@ -280,9 +315,11 @@ export default function PropertySidebar(props: Props) {
                     </Link>
                   </li>
                 ))}
-                {results.length > LIST_LIMIT && (
-                  <li className="p-3 text-center text-xs text-muted-foreground">
-                    Showing first {LIST_LIMIT}. All matches are on the map.
+                {results.length > props.shown && (
+                  <li className="p-3">
+                    <Button variant="outline" size="sm" className="w-full" onClick={props.onShowMore}>
+                      Show {Math.min(PAGE_SIZE, results.length - props.shown)} more · {results.length - props.shown} left
+                    </Button>
                   </li>
                 )}
               </ul>

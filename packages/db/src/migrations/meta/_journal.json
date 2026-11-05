@@ -57,6 +57,27 @@
       "when": 1793871458478,
       "tag": "0007_user_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793873134293,
+      "tag": "0008_search_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793873798894,
+      "tag": "0009_enable_pg_trgm",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793873834632,
+      "tag": "0010_search_trgm_index",
+      "breakpoints": true
     }
   ]
 }

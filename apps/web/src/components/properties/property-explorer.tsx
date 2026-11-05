@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { trpc } from "@/utils/trpc";
 
-import { hasLocation, type Recency, type SortKey, sortProperties } from "./constants";
+import { hasLocation, PAGE_SIZE, type Recency, type SortKey, sortProperties } from "./constants";
 import { patchSlot, readFilters, readSlot, saveFilters, scopeFor } from "./map-state";
 import PropertyMap from "./property-map";
 import PropertyPreview from "./property-preview";
@@ -49,6 +49,8 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const scope = scopeFor(mode, q);
   const [selectedId, setSelectedId] = useState(() => readSlot(scope).selectedId ?? null);
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null);
+  // "Show more" is per search: a new search starts again at the first page.
+  const [pages, setPages] = useState({ scope: "", count: 1 });
 
   useEffect(() => {
     saveFilters({ collapsed, hideFullyBooked, recency, sort, hiddenTypes: [...hiddenTypes] });
@@ -92,10 +94,17 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const results = sortProperties(markers, sort, inventory);
   const counts = new Map(Object.entries(data?.counts.byType ?? {}));
 
+  const shown = PAGE_SIZE * (pages.scope === scope ? pages.count : 1);
   const select = (p: Property) => {
     setSelectedId(p.id);
     if (hasLocation(p)) setFocus({ lat: p.lat, lng: p.lng });
     patchSlot(scope, { selectedId: p.id });
+  };
+
+  const showAllFilters = () => {
+    setHideFullyBooked(false);
+    setRecency("all");
+    setHiddenTypes(new Set());
   };
 
   const closePreview = () => {
@@ -144,6 +153,12 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
         inventory={inventory}
         onSortChange={setSort}
         results={results}
+        searchTerm={savedMode ? "" : q}
+        shown={shown}
+        onShowMore={() => setPages({ scope, count: (pages.scope === scope ? pages.count : 1) + 1 })}
+        closeMatch={data?.closeMatch ?? false}
+        hiddenByFilters={savedMode ? 0 : Math.max(0, (data?.counts.total ?? 0) - results.length)}
+        onShowAllFilters={showAllFilters}
         selectedId={selectedId}
         onSelect={select}
         total={savedMode ? savedMarkers.length : (data?.counts.total ?? 0)}

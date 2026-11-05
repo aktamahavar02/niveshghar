@@ -189,22 +189,79 @@ export async function saveDetail(projectId: number, d: DetailData, fetchedBy: st
 const POLYGON_ZOOM = 14;
 const MAX_POLYGONS = 400;
 
-/** Escape LIKE wildcards in user text. */
-const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+/** Letters and digits only, one space between words: "S.G. Highway" and "sg  highway" compare alike. */
+const normalized = (col: SQL) => sql`regexp_replace(lower(${col}), '[^[:alnum:]]+', ' ', 'g')`;
+const haystack = sql`p.search_text`;
+
+/** pg_trgm is optional: typo matching switches on by itself once the extension is installed. */
+let trigram: { at: number; on: boolean } | null = null;
+async function hasTrigram(): Promise<boolean> {
+  if (trigram && Date.now() - trigram.at < 60_000) return trigram.on;
+  const on = await db
+    .execute(sql`select 1 from pg_extension where extname = 'pg_trgm'`)
+    .then((r) => r.rows.length > 0)
+    .catch(() => false);
+  trigram = { at: Date.now(), on };
+  return on;
+}
+
+/** Words of a search, lower case, letters and digits only. */
+export function searchTokens(q: string): string[] {
+  const out: string[] = [];
+  let initials = "";
+  // "S.G. Highway" is typed many ways; single letters in a row become one word ("sg").
+  for (const w of q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+    if ([...w].length === 1 && /\p{L}/u.test(w)) {
+      initials += w;
+      continue;
+    }
+    if (initials) out.push(initials);
+    initials = "";
+    out.push(w);
+  }
+  if (initials) out.push(initials);
+  return out.slice(0, 8);
+}
 
 /**
  * Projects in scope (inside the viewport, or matching the text search anywhere), each with its latest
  * inventory. The viewport test is a plain lat/lng range on `project_geo_idx`: no PostGIS needed.
+ *
+ * A text search needs every word somewhere in the name, promoter, address or registration number, in any
+ * order and ignoring punctuation and case ("shela west" finds "West Gate, Shela"). Best matches come first.
+ * When nothing matches and pg_trgm is installed, it falls back to the closest spellings (`closeMatch`).
  */
 export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
-  const q = input.query?.trim();
+  const tokens = searchTokens(input.query ?? "");
+  if (input.query?.trim()) {
+    // One letter would match nearly every project: the screen asks for more instead.
+    if ([...tokens.join("")].length < 2) return { rows: [], closeMatch: false };
+    const phrase = tokens.join(" ");
+    const every = (text: SQL) => sql.join(tokens.map((t) => sql`${text} like ${`%${t}%`}`), sql` and `);
+    const name = normalized(sql`p.name`);
+    const where = sql`((${every(haystack)}) or replace(${haystack}, ' ', '') like ${`%${tokens.join("")}%`})`;
+    const rank = sql`(
+      (case when ${name} = ${phrase} then 1000 else 0 end)
+      + (case when ${name} like ${`${phrase}%`} then 300 else 0 end)
+      + (case when ${name} like ${`%${phrase}%`} then 200 else 0 end)
+      + (case when ${every(name)} then 150 else 0 end)
+      + (case when lower(p.reg_no) like ${`%${(input.query ?? "").trim().toLowerCase()}%`} then 120 else 0 end)
+      + (case when ${normalized(sql`coalesce(p.promoter_name, '')`)} like ${`%${phrase}%`} then 60 else 0 end)
+      + (case when p.lat is not null and not p.bad_coordinates then 5 else 0 end)
+    )`;
+    const rows = await projectRows(where, sql`${rank} desc, p.id`);
+    if (rows.length > 0 || !(await hasTrigram())) return { rows, closeMatch: false };
+
+    const close = sql.join(tokens.map((t) => sql`word_similarity(${t}, ${haystack}) >= 0.5`), sql` and `);
+    const score = sql.join(tokens.map((t) => sql`word_similarity(${t}, ${haystack})`), sql` + `);
+    const fuzzy = await projectRows(close, sql`(${score}) desc, p.id`);
+    return { rows: fuzzy, closeMatch: fuzzy.length > 0 };
+  }
   // A text search also finds projects with no map location; the viewport never does.
-  const where = q
-    ? sql`(p.name ilike ${likePattern(q)} or p.promoter_name ilike ${likePattern(q)} or p.address ilike ${likePattern(q)} or p.reg_no ilike ${likePattern(q)})`
-    : input.bbox
-      ? sql`p.lat between ${input.bbox.south} and ${input.bbox.north} and p.lng between ${input.bbox.west} and ${input.bbox.east}`
-      : sql`true`;
-  return projectRows(sql`${where}`, sql`p.id`, sql``, !q);
+  const where = input.bbox
+    ? sql`p.lat between ${input.bbox.south} and ${input.bbox.north} and p.lng between ${input.bbox.west} and ${input.bbox.east}`
+    : sql`true`;
+  return { rows: await projectRows(where, sql`p.id`, sql``, true), closeMatch: false };
 }
 
 /**

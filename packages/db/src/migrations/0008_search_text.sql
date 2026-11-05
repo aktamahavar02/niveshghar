@@ -1,0 +1,1 @@
+ALTER TABLE "project" ADD COLUMN "search_text" text GENERATED ALWAYS AS (regexp_replace(lower(coalesce(name, '') || ' ' || coalesce(promoter_name, '') || ' ' || coalesce(address, '') || ' ' || coalesce(reg_no, '')), '[^[:alnum:]]+', ' ', 'g')) STORED;

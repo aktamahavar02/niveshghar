@@ -32,7 +32,7 @@ export const reraRouter = router({
    * applied on the server so only matching projects are sent. Served from the database.
    */
   search: publicProcedure.input(searchInput).query(async ({ input }): Promise<SearchResult> => {
-    const [scope, flagged] = await Promise.all([searchScope(input), countFlagged()]);
+    const [{ rows: scope, closeMatch }, flagged] = await Promise.all([searchScope(input), countFlagged()]);
 
     const byType: Record<string, number> = {};
     let fullyBooked = 0;
@@ -71,6 +71,7 @@ export const reraRouter = router({
       polygons,
       counts: { total: scope.length, byType, fullyBooked, recent },
       flagged,
+      closeMatch,
     };
   }),
 

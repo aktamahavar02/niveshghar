@@ -75,6 +75,8 @@ export type SearchResult = {
   counts: { total: number; byType: Record<string, number>; fullyBooked: number; recent: number };
   /** Projects with unusable coordinates, never shown on the map. */
   flagged: number;
+  /** Nothing matched exactly, so these are the closest spellings (needs the pg_trgm extension). */
+  closeMatch: boolean;
 };
 
 /** A user's saved projects, newest save first. */
