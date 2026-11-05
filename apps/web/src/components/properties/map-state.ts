@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { SORT_OPTIONS, type SortKey, TYPE_ORDER } from "./constants";
+import { sortOptions, type SortKey, TYPE_ORDER } from "./constants";
 
 const KEY = "niveshghar:map-state";
 
@@ -18,7 +18,7 @@ const filters = z.object({
   collapsed: z.boolean(),
   hideFullyBooked: z.boolean(),
   recency: z.enum(["all", "recent"]),
-  sort: z.enum(SORT_OPTIONS.map((o) => o.value) as [SortKey, ...SortKey[]]),
+  sort: z.enum(sortOptions("sqm").map((o) => o.value) as [SortKey, ...SortKey[]]),
   hiddenTypes: z.array(z.string()).transform((types) => types.filter((t) => TYPE_ORDER.includes(t))),
 });
 export type MapFilters = z.infer<typeof filters>;

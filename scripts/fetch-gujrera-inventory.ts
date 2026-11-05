@@ -19,6 +19,9 @@ const CONCURRENCY = 6;
 async function main() {
   const force = process.argv.includes("--force");
 
+  const { setResponseSink } = await import("../packages/api/src/rera/gujrera.ts");
+  const { archive } = await import("./gujrera-archive.ts");
+  setResponseSink(archive);
   const { fetchInventory } = await import("../packages/api/src/rera/list.ts");
   const { upsertInventory, projectIdsNeedingInventory } = await import("../packages/api/src/rera/store.ts");
   const { closeDb } = await import("../packages/db/src/index.ts");

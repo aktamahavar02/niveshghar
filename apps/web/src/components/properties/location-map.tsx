@@ -8,7 +8,7 @@ import { colorFor } from "./constants";
 import type { Property } from "./types";
 
 /** The small map on a project's page. Scroll zoom is off so it does not capture page scrolling. */
-export default function LocationMap({ p, polygon }: { p: Property; polygon: [number, number][] }) {
+export default function LocationMap({ p, polygon }: { p: Property & { lat: number; lng: number }; polygon: [number, number][] }) {
   const color = colorFor(p.projectType);
   const outlined = polygon.length >= 3;
   return (

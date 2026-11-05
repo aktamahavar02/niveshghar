@@ -10,7 +10,8 @@ import { CheckIcon, FileTextIcon, LogInIcon } from "lucide-react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
-import { inrCompact } from "./constants";
+import { formatArea, inrCompact } from "./constants";
+import { useAreaUnit } from "./use-area-unit";
 import { authClient } from "@/lib/auth-client";
 import { queryClient, trpc, trpcClient } from "@/utils/trpc";
 
@@ -105,7 +106,6 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-const m2 = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("en-IN")} m²`);
 const pct = (n: number | null) => (n == null ? "—" : `${Math.round(n * 10) / 10}%`);
 
 function Loading({ rows = 3 }: { rows?: number }) {
@@ -146,6 +146,7 @@ function FileLink({ uid, children }: { uid: string; children: React.ReactNode })
 /* ------------------------------------------------------------------ Summary */
 
 export function SummaryExtras({ d }: { d: ProjectDetail | null | undefined }) {
+  const unit = useAreaUnit();
   if (d === undefined) return <Loading rows={2} />;
   if (d === null) return null;
   return (
@@ -164,10 +165,10 @@ export function SummaryExtras({ d }: { d: ProjectDetail | null | undefined }) {
             <Row label="Start date">{fmtDate(d.start)}</Row>
             <Row label="End date">{fmtDate(d.end)}</Row>
             {d.extendedEnd && <Row label="Extended end date">{fmtDate(d.extendedEnd)}</Row>}
-            <Row label="Land area">{m2(d.land.total)}</Row>
-            <Row label="Open area">{m2(d.land.open)}</Row>
-            <Row label="Covered area">{m2(d.land.covered)}</Row>
-            <Row label="Total carpet area">{m2(d.land.carpet)}</Row>
+            <Row label="Land area">{formatArea(d.land.total, unit)}</Row>
+            <Row label="Open area">{formatArea(d.land.open, unit)}</Row>
+            <Row label="Covered area">{formatArea(d.land.covered, unit)}</Row>
+            <Row label="Total carpet area">{formatArea(d.land.carpet, unit)}</Row>
             <Row label="Blocks">{d.blockCount ?? "—"}</Row>
             <Row label="Covered parking">{d.coveredParking ?? "—"}</Row>
             <Row label="Project cost">{inrCompact(d.cost.total)}</Row>
@@ -700,6 +701,7 @@ function Compliance({ d }: { d: ProjectDetail }) {
 }
 
 function UnitGrid({ d }: { d: ProjectDetail }) {
+  const unit = useAreaUnit();
   if (d.units.length === 0) return null;
   const booked = d.units.filter((u) => u.booked).length;
   return (
@@ -718,8 +720,8 @@ function UnitGrid({ d }: { d: ProjectDetail }) {
               title={[
                 `${u.block ? `Block ${u.block} · ` : ""}Unit ${u.flat}`,
                 u.usage,
-                u.carpet != null ? `Carpet ${u.carpet} m²` : null,
-                u.extra != null ? `Balcony/terrace ${u.extra} m²` : null,
+                u.carpet != null ? `Carpet ${formatArea(u.carpet, unit)}` : null,
+                u.extra != null ? `Balcony/terrace ${formatArea(u.extra, unit)}` : null,
                 u.booked ? `Booked${u.agreementDate ? ` (agreement ${fmtDate(u.agreementDate)})` : ""}` : "Unbooked",
               ]
                 .filter(Boolean)

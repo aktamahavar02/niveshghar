@@ -1,3 +1,5 @@
+import type { AreaUnit } from "@niveshghar/api/preferences";
+
 import type { Inventory, Property } from "./types";
 
 export const TYPE_COLORS: Record<string, string> = {
@@ -16,9 +18,26 @@ export const typeKey = (p: Property) =>
   p.projectType && TYPE_COLORS[p.projectType] ? p.projectType : OTHER_TYPE;
 export const colorForKey = (key: string) => TYPE_COLORS[key] ?? OTHER_COLOR;
 
+/** A project with map coordinates. Others still appear in search and lists. */
+export const hasLocation = (p: Property): p is Property & { lat: number; lng: number } =>
+  p.lat != null && p.lng != null;
+
 export const inr = (n: number | null) => (n == null ? "—" : `₹${n.toLocaleString("en-IN")}`);
 
-const SQFT_PER_SQM = 10.7639;
+/** Square metres are what GujRERA reports; every other unit is derived from them. */
+export const AREA_UNIT_INFO: Record<AreaUnit, { label: string; short: string; perSqm: number; decimals: number }> = {
+  sqm: { label: "Square metre", short: "m²", perSqm: 1, decimals: 2 },
+  sqft: { label: "Square foot", short: "sq ft", perSqm: 10.7639, decimals: 0 },
+  sqyd: { label: "Square yard", short: "sq yd", perSqm: 1.19599, decimals: 1 },
+};
+
+/** "1,076 sq ft", or an em dash when there is no area. */
+export function formatArea(sqm: number | null, unit: AreaUnit, withUnit = true): string {
+  if (sqm == null) return "—";
+  const { perSqm, decimals, short } = AREA_UNIT_INFO[unit];
+  const text = (sqm * perSqm).toLocaleString("en-IN", { maximumFractionDigits: decimals });
+  return withUnit ? `${text} ${short}` : text;
+}
 
 /** Compact Indian format: ₹82.8 L, ₹1.2 Cr. */
 export function inrCompact(n: number | null): string {
@@ -35,15 +54,18 @@ export function startingCost(p: Property): number | null {
 }
 
 /**
- * Estimated ₹ per sq ft: mid unit cost / mid unit area (area is in m², converted to sq ft).
+ * Estimated ₹ per unit of area: mid unit cost / mid unit area (area is in m², converted to `unit`).
  * It is an estimate: GujRERA gives only min/max for cost and area, not per-unit pairs.
  */
-export function pricePerSqft(p: Property): number | null {
+export function pricePerArea(p: Property, unit: AreaUnit): number | null {
   const [c1, c2] = p.costRange;
   const [a1, a2] = p.areaRange;
   if (!(c1 && c2 && a1 && a2) || c1 <= 0 || c2 <= 0 || a1 <= 0 || a2 <= 0) return null;
-  return Math.round((c1 + c2) / 2 / ((a1 + a2) / 2) / SQFT_PER_SQM);
+  return Math.round((c1 + c2) / 2 / (((a1 + a2) / 2) * AREA_UNIT_INFO[unit].perSqm));
 }
+
+/** Ordering by price per area is the same in every unit, so sorting always uses sq ft. */
+export const pricePerSqft = (p: Property) => pricePerArea(p, "sqft");
 
 export type SortKey =
   | "relevance"
@@ -54,12 +76,12 @@ export type SortKey =
   | "sold-desc"
   | "sold-asc";
 
-export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+export const sortOptions = (unit: AreaUnit): { value: SortKey; label: string }[] => [
   { value: "relevance", label: "Default" },
   { value: "cost-asc", label: "Cost: low to high" },
   { value: "cost-desc", label: "Cost: high to low" },
-  { value: "ppsf-asc", label: "₹/sq ft: low to high" },
-  { value: "ppsf-desc", label: "₹/sq ft: high to low" },
+  { value: "ppsf-asc", label: `₹/${AREA_UNIT_INFO[unit].short}: low to high` },
+  { value: "ppsf-desc", label: `₹/${AREA_UNIT_INFO[unit].short}: high to low` },
   { value: "sold-desc", label: "Units sold: high to low" },
   { value: "sold-asc", label: "Units sold: low to high" },
 ];

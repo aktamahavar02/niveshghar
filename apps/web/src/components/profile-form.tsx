@@ -2,15 +2,22 @@
 import { Button } from "@niveshghar/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@niveshghar/ui/components/card";
 import { Input } from "@niveshghar/ui/components/input";
+import { AREA_UNITS, type AreaUnit } from "@niveshghar/api/preferences";
 import { Label } from "@niveshghar/ui/components/label";
+import { RadioGroup, RadioGroupItem } from "@niveshghar/ui/components/radio-group";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { useForm } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import z from "zod";
 
 import { authClient } from "@/lib/auth-client";
+import { queryClient, trpc } from "@/utils/trpc";
+
+import { AREA_UNIT_INFO, formatArea } from "./properties/constants";
+import { useAreaUnit } from "./properties/use-area-unit";
 
 import UserAvatar from "./user-avatar";
 
@@ -97,6 +104,56 @@ function NameForm({ user }: { user: { name: string; email: string; image?: strin
   );
 }
 
+/** Settings that change how the app shows data. Saved to the database, so they follow the user. */
+function PreferencesCard() {
+  const unit = useAreaUnit();
+  const key = trpc.preferences.get.queryKey();
+  const mutation = useMutation(
+    trpc.preferences.set.mutationOptions({
+      // Switch straight away everywhere and undo it if saving fails.
+      onMutate: async ({ areaUnit }) => {
+        await queryClient.cancelQueries({ queryKey: key });
+        const previous = queryClient.getQueryData(key);
+        queryClient.setQueryData(key, { areaUnit });
+        return { previous };
+      },
+      onError: (error, _input, context) => {
+        queryClient.setQueryData(key, context?.previous);
+        toast.error(error.message);
+      },
+      onSuccess: () => toast.success("Preference saved"),
+      onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+    }),
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Preferences</CardTitle>
+        <CardDescription>How areas and prices per area are shown across the app.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <RadioGroup
+          value={unit}
+          onValueChange={(v) => mutation.mutate({ areaUnit: v as AreaUnit })}
+          aria-label="Area unit"
+          className="gap-3"
+        >
+          {AREA_UNITS.map((u) => (
+            <Label key={u} className="flex items-center gap-2 text-sm font-normal">
+              <RadioGroupItem value={u} />
+              {AREA_UNIT_INFO[u].label}
+              <span className="text-muted-foreground">
+                {AREA_UNIT_INFO[u].short} · 100 m² = {formatArea(100, u)}
+              </span>
+            </Label>
+          ))}
+        </RadioGroup>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function ProfileForm() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
@@ -106,8 +163,15 @@ export default function ProfileForm() {
   }, [isPending, session, router]);
 
   return (
-    <div className="mx-auto w-full max-w-md p-6">
-      {session ? <NameForm user={session.user} /> : <Skeleton className="h-64 w-full" />}
+    <div className="mx-auto flex w-full max-w-md flex-col gap-4 p-6">
+      {session ? (
+        <>
+          <NameForm user={session.user} />
+          <PreferencesCard />
+        </>
+      ) : (
+        <Skeleton className="h-64 w-full" />
+      )}
     </div>
   );
 }

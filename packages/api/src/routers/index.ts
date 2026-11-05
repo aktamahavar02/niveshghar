@@ -1,4 +1,5 @@
 import { protectedProcedure, publicProcedure, router } from "../index";
+import { preferencesRouter } from "./preferences";
 import { reraRouter } from "./rera";
 
 export const appRouter = router({
@@ -11,6 +12,7 @@ export const appRouter = router({
       user: ctx.session.user,
     };
   }),
+  preferences: preferencesRouter,
   rera: reraRouter,
 });
 export type AppRouter = typeof appRouter;

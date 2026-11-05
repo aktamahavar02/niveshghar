@@ -23,6 +23,13 @@ function headersFor(method: string): Record<string, string> {
  * IP ranges). Skip further calls for a few minutes instead of making each request wait ~30s to fail.
  */
 let blockedUntil = 0;
+
+/** Sees every successful response. The bulk scripts use it to keep the raw JSON; the browser never sets it. */
+type ResponseSink = (path: string, body: unknown, json: unknown) => void;
+let sink: ResponseSink | null = null;
+export const setResponseSink = (fn: ResponseSink | null) => {
+  sink = fn;
+};
 const BLOCK_MS = 5 * 60 * 1000;
 export const gujreraBlocked = () => Date.now() < blockedUntil;
 
@@ -33,7 +40,13 @@ async function call<T>(path: string, init: RequestInit, attempts: number): Promi
       const res = await fetch(BASE + path, { ...init, headers: headersFor(init.method ?? "GET"), signal: AbortSignal.timeout(20_000) });
       if (res.status >= 500 || res.status === 404) return null; // "No value present": project has no such data
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as T;
+      const json = (await res.json()) as T;
+      try {
+        sink?.(path, init.body ? JSON.parse(String(init.body)) : undefined, json);
+      } catch (e) {
+        console.warn(`[gujrera] could not archive ${path}: ${(e as Error).message}`);
+      }
+      return json;
     } catch (e) {
       const code = (e as { cause?: { code?: string } }).cause?.code;
       if (code === "UND_ERR_CONNECT_TIMEOUT") {

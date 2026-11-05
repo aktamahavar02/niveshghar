@@ -42,7 +42,7 @@ export async function upsertProjects(list: (Property & { district?: string })[])
           lat: p.lat,
           lng: p.lng,
           badCoordinates: p.badCoordinates,
-          polygon: p.polygon,
+          polygon: p.polygon ?? null,
           registrationPeriod: p.period,
           unitAreaMinM2: p.areaRange[0],
           unitAreaMaxM2: p.areaRange[1],
@@ -57,17 +57,18 @@ export async function upsertProjects(list: (Property & { district?: string })[])
         set: {
           name: sql`excluded.name`,
           regNo: sql`excluded.reg_no`,
-          promoterName: sql`excluded.promoter_name`,
-          promoterType: sql`excluded.promoter_type`,
+          // A run where the map call failed must not blank what an earlier run found.
+          promoterName: sql`coalesce(excluded.promoter_name, project.promoter_name)`,
+          promoterType: sql`coalesce(excluded.promoter_type, project.promoter_type)`,
           projectType: sql`excluded.project_type`,
           description: sql`excluded.description`,
           address: sql`excluded.address`,
           pinCode: sql`excluded.pin_code`,
           district: sql`excluded.district`,
-          lat: sql`excluded.lat`,
-          lng: sql`excluded.lng`,
-          badCoordinates: sql`excluded.bad_coordinates`,
-          polygon: sql`excluded.polygon`,
+          lat: sql`coalesce(excluded.lat, project.lat)`,
+          lng: sql`coalesce(excluded.lng, project.lng)`,
+          badCoordinates: sql`case when excluded.lat is null then project.bad_coordinates else excluded.bad_coordinates end`,
+          polygon: sql`coalesce(excluded.polygon, project.polygon)`,
           registrationPeriod: sql`excluded.registration_period`,
           unitAreaMinM2: sql`excluded.unit_area_min_m2`,
           unitAreaMaxM2: sql`excluded.unit_area_max_m2`,
@@ -197,18 +198,22 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
  */
 export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
   const q = input.query?.trim();
+  // A text search also finds projects with no map location; the viewport never does.
   const where = q
     ? sql`(p.name ilike ${likePattern(q)} or p.promoter_name ilike ${likePattern(q)} or p.address ilike ${likePattern(q)} or p.reg_no ilike ${likePattern(q)})`
     : input.bbox
       ? sql`p.lat between ${input.bbox.south} and ${input.bbox.north} and p.lng between ${input.bbox.west} and ${input.bbox.east}`
       : sql`true`;
-  return projectRows(sql`${where}`, sql`p.id`);
+  return projectRows(sql`${where}`, sql`p.id`, sql``, !q);
 }
 
-/** Lean projects with their latest inventory. `where` and `orderBy` may use alias `p`, and `up` if joined. */
-async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``) {
+/**
+ * Lean projects with their latest inventory. `where` and `orderBy` may use alias `p`, and `up` if joined.
+ * `plottedOnly` drops projects with no usable map location.
+ */
+async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``, plottedOnly = false) {
   const res = await db.execute(sql`
-    select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng,
+    select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng, p.bad_coordinates,
            p.unit_area_min_m2, p.unit_area_max_m2, p.unit_cost_min, p.unit_cost_max,
            i.total, i.booked, i.unbooked, i.as_of
     from project p
@@ -220,7 +225,7 @@ async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``) {
       order by s.fetched_at desc
       limit 1
     ) i on true
-    where p.bad_coordinates = false and ${where}
+    where ${plottedOnly ? sql`p.bad_coordinates = false and p.lat is not null and` : sql``} ${where}
     order by ${orderBy}
   `);
   const n = (v: unknown) => (v == null ? null : Number(v));
@@ -231,8 +236,8 @@ async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``) {
       promoter: (r.promoter_name as string) ?? null,
       projectType: (r.project_type as string) ?? null,
       address: (r.address as string) ?? null,
-      lat: Number(r.lat),
-      lng: Number(r.lng),
+      lat: r.lat == null || r.bad_coordinates ? null : Number(r.lat),
+      lng: r.lng == null || r.bad_coordinates ? null : Number(r.lng),
       areaRange: [n(r.unit_area_min_m2), n(r.unit_area_max_m2)] as [number | null, number | null],
       costRange: [n(r.unit_cost_min), n(r.unit_cost_max)] as [number | null, number | null],
     } satisfies MapProject,
@@ -334,8 +339,8 @@ export async function readBasic(projectId: number): Promise<ProjectBasic | null>
       promoter: p.promoterName,
       projectType: p.projectType,
       address: p.address,
-      lat: p.lat ?? 0,
-      lng: p.lng ?? 0,
+      lat: p.badCoordinates ? null : p.lat,
+      lng: p.badCoordinates ? null : p.lng,
       areaRange: [p.unitAreaMinM2, p.unitAreaMaxM2],
       costRange: [p.unitCostMin, p.unitCostMax],
     },

@@ -22,25 +22,28 @@ import {
 } from "@niveshghar/ui/components/select";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
-import { MapPinIcon, SearchIcon, XIcon } from "lucide-react";
+import { MapPinIcon, MapPinOffIcon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 
 import {
   colorFor,
   colorForKey,
+  hasLocation,
   type InventoryMap,
   inrCompact,
-  pricePerSqft,
+  pricePerArea,
   type Recency,
   type SortKey,
   soldPercent,
-  SORT_OPTIONS,
+  AREA_UNIT_INFO,
+  sortOptions,
   startingCost,
   TYPE_ORDER,
 } from "./constants";
 import { LoginPrompt } from "./detail-tabs";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
+import { useAreaUnit } from "./use-area-unit";
 import type { Property } from "./types";
 
 const LIST_LIMIT = 100;
@@ -83,6 +86,8 @@ type Props = {
 export default function PropertySidebar(props: Props) {
   const { loading, error, query, results, total, flaggedCount, counts, hiddenTypes } = props;
   const savedMode = props.mode === "saved";
+  const unit = useAreaUnit();
+  const sortChoices = sortOptions(unit);
 
   return (
     <aside
@@ -171,14 +176,14 @@ export default function PropertySidebar(props: Props) {
             <Select
               value={props.sort}
               onValueChange={(v) => props.onSortChange(v as SortKey)}
-              items={SORT_OPTIONS}
+              items={sortChoices}
             >
               <SelectTrigger className="w-full" aria-label="Sort projects">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {SORT_OPTIONS.map((o) => (
+                  {sortChoices.map((o) => (
                     <SelectItem key={o.value} value={o.value}>
                       {o.label}
                     </SelectItem>
@@ -197,7 +202,7 @@ export default function PropertySidebar(props: Props) {
                       ? "Login required"
                       : `${results.length} of ${total} saved`
                     : `${results.length} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`}
-              {flaggedCount > 0 && ` · ${flaggedCount} not plotted (invalid coordinates)`}
+              {flaggedCount > 0 && ` · ${flaggedCount} without map location`}
             </p>
           </div>
           <Separator />
@@ -246,8 +251,13 @@ export default function PropertySidebar(props: Props) {
                         <span className="truncate text-sm font-medium">{p.name}</span>
                       </span>
                       <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                        <MapPinIcon className="size-3 shrink-0" />
+                        {hasLocation(p) ? (
+                          <MapPinIcon className="size-3 shrink-0" />
+                        ) : (
+                          <MapPinOffIcon className="size-3 shrink-0" aria-hidden />
+                        )}
                         <span className="truncate">{p.address ?? "No address"}</span>
+                        {!hasLocation(p) && <span className="shrink-0">· not on map</span>}
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Badge variant="secondary" className="font-semibold text-primary">
@@ -260,8 +270,10 @@ export default function PropertySidebar(props: Props) {
                         {soldPercent(props.inventory[p.id]) != null && (
                           <Badge variant="outline">{soldPercent(props.inventory[p.id])}% sold</Badge>
                         )}
-                        {pricePerSqft(p) != null && (
-                          <Badge variant="outline">₹{pricePerSqft(p)!.toLocaleString("en-IN")}/sq ft</Badge>
+                        {pricePerArea(p, unit) != null && (
+                          <Badge variant="outline">
+                            ₹{pricePerArea(p, unit)!.toLocaleString("en-IN")}/{AREA_UNIT_INFO[unit].short}
+                          </Badge>
                         )}
                         <span className="truncate text-xs text-muted-foreground">{p.promoter ?? "—"}</span>
                       </span>

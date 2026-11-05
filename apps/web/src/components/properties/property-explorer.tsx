@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { trpc } from "@/utils/trpc";
 
-import { type Recency, type SortKey, sortProperties } from "./constants";
+import { hasLocation, type Recency, type SortKey, sortProperties } from "./constants";
 import { patchSlot, readFilters, readSlot, saveFilters, scopeFor } from "./map-state";
 import PropertyMap from "./property-map";
 import PropertyPreview from "./property-preview";
@@ -94,7 +94,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
 
   const select = (p: Property) => {
     setSelectedId(p.id);
-    setFocus({ lat: p.lat, lng: p.lng });
+    if (hasLocation(p)) setFocus({ lat: p.lat, lng: p.lng });
     patchSlot(scope, { selectedId: p.id });
   };
 
@@ -147,7 +147,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
         selectedId={selectedId}
         onSelect={select}
         total={savedMode ? savedMarkers.length : (data?.counts.total ?? 0)}
-        flaggedCount={0}
+        flaggedCount={results.filter((p) => !hasLocation(p)).length}
         counts={counts}
         hiddenTypes={hiddenTypes}
         onToggleType={toggleType}

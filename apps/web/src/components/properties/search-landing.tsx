@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-const SUGGESTIONS = ["Bopal", "Satellite", "Shela", "Gota", "Vastrapur", "Chandkheda"];
+const SUGGESTIONS = ["Bopal", "Satellite", "Gota", "Adajan", "Alkapuri", "Kalawad Road"];
 
 /** The map page before a search: nothing but the search box. */
 export default function SearchLanding() {
@@ -17,7 +17,7 @@ export default function SearchLanding() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 p-6">
       <div className="flex flex-col gap-2 text-center">
-        <h1 className="text-2xl font-semibold">Find a property in Ahmedabad</h1>
+        <h1 className="text-2xl font-semibold">Find a property in Gujarat</h1>
         <p className="text-sm text-muted-foreground">Search RERA-registered projects, then explore them on the map.</p>
       </div>
       <form

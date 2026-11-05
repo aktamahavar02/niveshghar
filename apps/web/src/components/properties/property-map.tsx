@@ -14,8 +14,9 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
-import { colorFor, type InventoryMap, inrCompact, pricePerSqft, soldPercent } from "./constants";
+import { colorFor, hasLocation, type InventoryMap, inrCompact, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import type { MapView } from "./map-state";
+import { useAreaUnit } from "./use-area-unit";
 import type { Property } from "./types";
 
 const AHMEDABAD: [number, number] = [23.0225, 72.5714];
@@ -71,9 +72,10 @@ function FitOnce({
         return;
       }
     }
-    if (properties.length === 0) return;
+    const located = properties.filter(hasLocation);
+    if (located.length === 0) return;
     framed.current = fitKey;
-    map.fitBounds(L.latLngBounds(properties.map((p) => [p.lat, p.lng] as [number, number])), {
+    map.fitBounds(L.latLngBounds(located.map((p) => [p.lat, p.lng] as [number, number])), {
       padding: [48, 48],
       maxZoom: 16,
     });
@@ -155,13 +157,14 @@ export default function PropertyMap({
   onSelect,
 }: Props) {
   const [start] = useState(savedView);
+  const unit = useAreaUnit();
   const [hover, setHover] = useState<Hover | null>(null);
   const [view, setView] = useState<{ zoom: number; bounds: L.LatLngBounds | null }>({
     zoom: start?.zoom ?? DEFAULT_ZOOM,
     bounds: null,
   });
 
-  const visible = properties;
+  const visible = properties.filter(hasLocation);
   const pins =
     view.zoom >= PIN_ZOOM && view.bounds
       ? visible.filter((p) => view.bounds!.contains([p.lat, p.lng])).slice(0, MAX_PINS)
@@ -240,7 +243,7 @@ export default function PropertyMap({
           />
         ))}
 
-        {selected && (
+        {selected && hasLocation(selected) && (
           <CircleMarker
             center={[selected.lat, selected.lng]}
             radius={11}
@@ -268,9 +271,9 @@ export default function PropertyMap({
             <dd className="font-semibold text-primary">
               {inrCompact(hover.p.costRange[0])} – {inrCompact(hover.p.costRange[1])}
             </dd>
-            <dt className="text-muted-foreground">Per sq ft</dt>
+            <dt className="text-muted-foreground">Per {AREA_UNIT_INFO[unit].short}</dt>
             <dd className="font-semibold">
-              {pricePerSqft(hover.p) != null ? `≈ ₹${pricePerSqft(hover.p)!.toLocaleString("en-IN")}` : "—"}
+              {pricePerArea(hover.p, unit) != null ? `≈ ₹${pricePerArea(hover.p, unit)!.toLocaleString("en-IN")}` : "—"}
             </dd>
             <dt className="text-muted-foreground">Units sold</dt>
             <dd className="font-semibold">

@@ -24,6 +24,9 @@ async function main() {
   const limit = li >= 0 ? Number(args[li + 1]) : undefined;
   const explicit = args.filter((a) => /^\d+$/.test(a) && args[li] !== "--limit" && a !== args[li + 1]).map(Number);
 
+  const { setResponseSink } = await import("../packages/api/src/rera/gujrera.ts");
+  const { archive } = await import("./gujrera-archive.ts");
+  setResponseSink(archive);
   const { fetchDetail } = await import("../packages/api/src/rera/detail-fetch.ts");
   const { gujreraBlocked } = await import("../packages/api/src/rera/gujrera.ts");
   const { saveDetail, projectsNeedingDetail, getDetailMeta } = await import("../packages/api/src/rera/store.ts");

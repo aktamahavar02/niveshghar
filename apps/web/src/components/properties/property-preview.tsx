@@ -18,10 +18,11 @@ import { useState } from "react";
 
 import { trpc } from "@/utils/trpc";
 
-import { colorFor, formatAsOf, inrCompact, monthsSince, OVERDUE_AFTER_MONTHS, pricePerSqft, soldPercent } from "./constants";
+import { colorFor, formatAsOf, inrCompact, monthsSince, OVERDUE_AFTER_MONTHS, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import { photoUrl } from "./photos";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
+import { useAreaUnit } from "./use-area-unit";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -43,7 +44,8 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
   const p = q.data?.project;
   const inv = q.data?.inventory ?? undefined;
   const sold = soldPercent(inv);
-  const perSqft = p ? pricePerSqft(p) : null;
+  const unit = useAreaUnit();
+  const perArea = p ? pricePerArea(p, unit) : null;
 
   const close = (
     <CardAction>
@@ -99,7 +101,7 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
                   ? inrCompact(p.costRange[0])
                   : `${inrCompact(p.costRange[0])} – ${inrCompact(p.costRange[1])}`}
               </Row>
-              <Row label="Per sq ft">{perSqft != null ? `≈ ₹${perSqft.toLocaleString("en-IN")}` : "—"}</Row>
+              <Row label={`Per ${AREA_UNIT_INFO[unit].short}`}>{perArea != null ? `≈ ₹${perArea.toLocaleString("en-IN")}` : "—"}</Row>
               <Row label="Units sold">{inv && sold != null ? `${inv.booked}/${inv.total} (${sold}%)` : "—"}</Row>
               <Row label="Updated on RERA">
                 {!inv?.asOf ? (
@@ -111,6 +113,7 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
                 )}
               </Row>
               <Row label="Address">{p.address ?? "—"}</Row>
+              {p.lat == null && <Row label="Map">No location data available</Row>}
             </dl>
           </CardContent>
           <CardFooter className="gap-2">

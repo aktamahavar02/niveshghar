@@ -15,10 +15,11 @@ export type Property = {
   period: string | null;
   areaRange: [number | null, number | null];
   costRange: [number | null, number | null];
-  lat: number;
-  lng: number;
+  /** Null when GujRERA has no map location for the project. */
+  lat: number | null;
+  lng: number | null;
   badCoordinates: boolean;
-  polygon: [number, number][];
+  polygon: [number, number][] | null;
   source: "gujrera";
 };
 
@@ -38,8 +39,9 @@ export type MapProject = {
   promoter: string | null;
   projectType: string | null;
   address: string | null;
-  lat: number;
-  lng: number;
+  /** Null when the project has no usable map location. It still appears in search and lists. */
+  lat: number | null;
+  lng: number | null;
   areaRange: [number | null, number | null];
   costRange: [number | null, number | null];
 };

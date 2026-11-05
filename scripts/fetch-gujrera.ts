@@ -1,9 +1,9 @@
 /**
- * Fetch Ahmedabad (and Gandhinagar) district projects from the public GujRERA APIs and upsert
- * them into the database (project list, polygons, cover image). No JSON files are written.
+ * Fetch every Gujarat project from the public GujRERA APIs and upsert them into the database
+ * (project list, polygons, cover image). Projects with no map location are kept, with empty coordinates. Raw responses also go to data/gujrera-raw/.
  *
- *   pnpm fetch:gujrera                # default area list; skipped if fetched within the last 24h
- *   pnpm fetch:gujrera vatva bopal    # custom queries
+ *   pnpm fetch:gujrera                # whole state, found by registration number; skipped if fetched within 24h
+ *   pnpm fetch:gujrera vatva bopal    # custom queries (matches names, addresses and registration numbers)
  *   pnpm fetch:gujrera --force        # ignore the 24h guard
  *
  * Needs DATABASE_URL (read from apps/server/.env).
@@ -15,25 +15,10 @@ config({ path: resolve(import.meta.dirname, "../apps/server/.env") });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_QUERIES = [
-  // West / SG Highway / SP Ring Road belt
-  "satellite", "jodhpur", "vejalpur", "makarba", "sarkhej", "juhapura", "bopal", "south bopal", "ghuma",
-  "shela", "ambli", "sola", "science city", "thaltej", "bodakdev", "vastrapur", "sg highway", "iscon",
-  "prahlad nagar", "gota", "chanakyapuri", "ranip", "new ranip", "motera", "sabarmati", "vadaj", "naranpura",
-  "navrangpura", "paldi", "ellisbridge", "ambawadi", "memnagar", "gurukul", "drive in road", "ghatlodia",
-  "nava vadaj", "usmanpura", "income tax", "ashram road", "stadium",
-  // North
-  "chandkheda", "nikol", "naroda", "sardarnagar", "kubernagar", "saijpur", "bapunagar", "thakkarbapa nagar",
-  "hansol", "ognaj", "vasna", "bhadaj", "tragad", "sanathal", "jagatpur", "koteshwar", "zundal", "adalaj",
-  // East / South
-  "maninagar", "vastral", "odhav", "isanpur", "vatva", "ramol", "rakhial", "gomtipur", "amraivadi", "ghodasar",
-  "khokhra", "kankaria", "jasodanagar", "nikol gam", "hathijan", "narol", "lambha", "aslali", "piplaj",
-  "ramol hathijan", "kathwada", "kamod",
-  // Ring road & outskirts
-  "changodar", "sanand", "bavla", "dholka", "dholera", "kalol", "kadi", "sarkhej sanand", "moraiya", "matoda",
-  "sachana", "nana chiloda", "chiloda", "kathwada gidc", "rancharda", "godhavi", "vinzol", "gandhinagar highway",
-  "ahmedabad", "ahmedabad city", "auda", "gandhinagar", "sargasan", "randesan", "pethapur", "kudasan", "sector",
-];
+// The search matches registration numbers too, so these four type codes list most of the state in a few
+// calls. fetchProjects then follows every district and type code it sees (see `followUps`).
+// The older "/RN42AA09942" style numbers (R, M, C, P + N) need their own queries.
+const DEFAULT_QUERIES = ["RAA", "PAA", "MAA", "CAA", "/RN", "/MN", "/CN", "/PN", "PR/GJ"];
 
 async function main() {
   const args = process.argv.slice(2);
@@ -41,6 +26,9 @@ async function main() {
   const custom = args.filter((a) => !a.startsWith("--"));
   const queries = custom.length ? custom : DEFAULT_QUERIES;
 
+  const { setResponseSink } = await import("../packages/api/src/rera/gujrera.ts");
+  const { archive } = await import("./gujrera-archive.ts");
+  setResponseSink(archive);
   // Imported after dotenv so @niveshghar/env sees DATABASE_URL.
   const { fetchProjects } = await import("../packages/api/src/rera/list.ts");
   const { upsertProjects, latestProjectFetch } = await import("../packages/api/src/rera/store.ts");
@@ -54,9 +42,9 @@ async function main() {
         return;
       }
     }
-    const { projects, flagged } = await fetchProjects(queries, console.log);
+    const { projects, flagged, unlocated } = await fetchProjects(queries, console.log, { expand: !custom.length });
     await upsertProjects(projects);
-    console.log(`upserted ${projects.length} projects (${flagged} flagged for bad coordinates)`);
+    console.log(`upserted ${projects.length} projects (${unlocated} without map location, ${flagged} with bad coordinates)`);
   } finally {
     await closeDb();
   }

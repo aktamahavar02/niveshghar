@@ -18,10 +18,13 @@ import { trpc } from "@/utils/trpc";
 import {
   colorFor,
   formatAsOf,
+  hasLocation,
   inr,
   inrCompact,
   monthsSince,
-  pricePerSqft,
+  pricePerArea,
+  AREA_UNIT_INFO,
+  formatArea,
   soldPercent,
   STALE_AFTER_MONTHS,
 } from "./constants";
@@ -30,6 +33,7 @@ import { LoginPrompt, ProfileTab, ProgressTab, PromotersTab, SummaryExtras, useD
 import { photoUrl } from "./photos";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
+import { useAreaUnit } from "./use-area-unit";
 import type { Inventory, ProjectBasic, Property } from "./types";
 
 // Leaflet touches `window` at import time, so it must never render on the server.
@@ -170,7 +174,9 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
   const p = basic.project;
   const color = colorFor(p.projectType);
   const { auth, detail, refreshing, refreshFailed } = useDetail(p);
+  const unit = useAreaUnit();
   const locked = auth === "signed-out";
+  const loc = hasLocation(p) && !basic.badCoordinates ? p : null;
   // Cards of different heights: columns keep them tight instead of leaving gaps in a grid.
   const panel = "columns-1 gap-4 pt-4 lg:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid";
   return (
@@ -233,19 +239,21 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            {pricePerSqft(p) != null ? (
+            {pricePerArea(p, unit) != null ? (
               <div className="flex items-center gap-2">
-                <Badge>₹{pricePerSqft(p)!.toLocaleString("en-IN")} / sq ft</Badge>
+                <Badge>
+                  ₹{pricePerArea(p, unit)!.toLocaleString("en-IN")} / {AREA_UNIT_INFO[unit].short}
+                </Badge>
                 <span className="text-xs text-muted-foreground">estimate</span>
               </div>
             ) : (
-              <span className="text-xs text-muted-foreground">Price per sq ft unavailable</span>
+              <span className="text-xs text-muted-foreground">Price per {AREA_UNIT_INFO[unit].short} unavailable</span>
             )}
             <Separator />
             <dl className="grid grid-cols-2 gap-4">
               <Row label="Exact cost">{range(p.costRange[0], p.costRange[1], inr)}</Row>
-              <Row label="Unit area (m²)">
-                {range(p.areaRange[0], p.areaRange[1], (n) => (n == null ? "—" : String(n)))}
+              <Row label={`Unit area (${AREA_UNIT_INFO[unit].short})`}>
+                {range(p.areaRange[0], p.areaRange[1], (n) => formatArea(n, unit, false))}
               </Row>
             </dl>
           </CardContent>
@@ -260,37 +268,43 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             <CardTitle>Location</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {!basic.badCoordinates && (
+            {loc ? (
               <div className="isolate h-56 overflow-hidden border">
-                <LocationMap p={p} polygon={basic.polygon} />
+                <LocationMap p={loc} polygon={basic.polygon} />
               </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No location data available for this project on GujRERA.</p>
             )}
             <dl className="flex flex-col gap-4">
               <Row label="Address">
                 {p.address ?? "—"}
                 {basic.pinCode ? ` – ${basic.pinCode}` : ""}
               </Row>
-              <Row label="Coordinates">
-                <span className="font-mono text-xs">
-                  {p.lat.toFixed(5)}, {p.lng.toFixed(5)}
-                </span>
-              </Row>
+              {loc && (
+                <Row label="Coordinates">
+                  <span className="font-mono text-xs">
+                    {loc.lat.toFixed(5)}, {loc.lng.toFixed(5)}
+                  </span>
+                </Row>
+              )}
             </dl>
-            <Button
-              variant="outline"
-              size="sm"
-              nativeButton={false}
-              render={
-                <a
-                  href={`https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=18/${p.lat}/${p.lng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              }
-            >
-              <ExternalLinkIcon data-icon="inline-start" />
-              Open in OpenStreetMap
-            </Button>
+            {loc && (
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={
+                  <a
+                    href={`https://www.openstreetmap.org/?mlat=${loc.lat}&mlon=${loc.lng}#map=18/${loc.lat}/${loc.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                }
+              >
+                <ExternalLinkIcon data-icon="inline-start" />
+                Open in OpenStreetMap
+              </Button>
+            )}
           </CardContent>
         </Card>
 

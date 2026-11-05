@@ -55,7 +55,7 @@ export const reraRouter = router({
     // Polygons only for markers inside the viewport (a text search can match projects far outside it).
     const b = input.bbox;
     const inView = b
-      ? kept.filter(({ project: p }) => p.lat >= b.south && p.lat <= b.north && p.lng >= b.west && p.lng <= b.east)
+      ? kept.filter(({ project: p }) => p.lat != null && p.lng != null && p.lat >= b.south && p.lat <= b.north && p.lng >= b.west && p.lng <= b.east)
       : kept;
     const polygons = await readPolygons(
       inView.map((x) => x.project.id),
