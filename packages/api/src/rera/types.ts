@@ -46,10 +46,17 @@ export type MapProject = {
   costRange: [number | null, number | null];
 };
 
-export const KNOWN_TYPES = ["Residential/Group Housing", "Mixed Development", "Commercial", "Plotted Development"] as const;
+export const KNOWN_TYPES = [
+  "Residential/Group Housing",
+  "Mixed Development",
+  "Commercial",
+  "Plotted Development",
+] as const;
 export const OTHER_TYPE = "Other";
 export const typeKey = (projectType: string | null) =>
-  projectType && (KNOWN_TYPES as readonly string[]).includes(projectType) ? projectType : OTHER_TYPE;
+  projectType && (KNOWN_TYPES as readonly string[]).includes(projectType)
+    ? projectType
+    : OTHER_TYPE;
 
 /** "Recent" means the promoter's latest RERA filing is from 2025 or later. */
 export const RECENT_FROM = "2025-01-01";
@@ -72,7 +79,12 @@ export type SearchResult = {
   /** Outlines for markers in the viewport, only when zoomed in far enough. */
   polygons: Record<string, [number, number][]>;
   /** Counts over the whole scope (viewport or search), before the type / booked / recent filters. */
-  counts: { total: number; byType: Record<string, number>; fullyBooked: number; recent: number };
+  counts: {
+    total: number;
+    byType: Record<string, number>;
+    fullyBooked: number;
+    recent: number;
+  };
   /** Projects with unusable coordinates, never shown on the map. */
   flagged: number;
   /** Nothing matched exactly, so these are the closest spellings (needs the pg_trgm extension). */
@@ -80,9 +92,12 @@ export type SearchResult = {
 };
 
 /** A user's saved projects, newest save first. */
-export type SavedProjects = Pick<SearchResult, "markers" | "inventory" | "polygons">;
+export type SavedProjects = Pick<
+  SearchResult,
+  "markers" | "inventory" | "polygons"
+>;
 
-/** Bulk-fetched facts about a project. Public: needs no login and no per-project GujRERA call. */
+/** Saved facts about a project. Public: needs no login and no per-project GujRERA call. */
 export type ProjectBasic = {
   project: MapProject;
   polygon: [number, number][];
@@ -95,16 +110,39 @@ export type ProjectBasic = {
   coverUid: string | null;
   /** Latest unit counts with the per-block breakdown. */
   inventory: Inventory | null;
+  /** The promoter's RERA completion deadline (ISO). Known for most projects, from the bulk list if not from detail. */
+  possession: { date: string; extended: boolean } | null;
+  /** Latest filed progress. Null until someone signed in has opened the project once. */
+  progress: { overall: number | null; timeElapsed: number | null } | null;
 };
 
 /** What a signed-in user gets. `needsRefresh` tells their browser to fetch from GujRERA and submit. */
-export type DetailView = { detail: ProjectDetail | null; needsRefresh: boolean };
+export type DetailView = {
+  detail: ProjectDetail | null;
+  needsRefresh: boolean;
+};
 
-export type Professional = { name: string; reg: string | null; years: string | null; address: string | null };
-export type Stage = { label: string; done: number; start: string | null; end: string | null };
+export type Professional = {
+  name: string;
+  reg: string | null;
+  years: string | null;
+  address: string | null;
+};
+export type Stage = {
+  label: string;
+  done: number;
+  start: string | null;
+  end: string | null;
+};
 export type Amenity = { label: string; planned: boolean; done: number };
 export type QuarterStatus = "submitted" | "overdue" | "upcoming" | "skipped";
-export type Quarter = { name: string; period: string; due: string | null; submitted: string | null; status: QuarterStatus };
+export type Quarter = {
+  name: string;
+  period: string;
+  due: string | null;
+  submitted: string | null;
+  status: QuarterStatus;
+};
 export type Filing = {
   type: string;
   date: string | null;
@@ -135,13 +173,29 @@ export type ProjectDetail = {
   extendedEnd: string | null;
   affordable: string | null;
   blockCount: number | null;
-  land: { total: number | null; open: number | null; covered: number | null; carpet: number | null };
+  land: {
+    total: number | null;
+    open: number | null;
+    covered: number | null;
+    carpet: number | null;
+  };
   cost: { land: number | null; estimated: number | null; total: number | null };
   coveredParking: number | null;
   certificateUid: string | null;
   amenities: Amenity[];
-  collectionBank: { bank: string; branch: string | null; ifsc: string | null; name: string | null; account: string | null } | null;
-  reraAccount: { deposit: number | null; withdrawal: number | null; balance: number | null; to: string | null } | null;
+  collectionBank: {
+    bank: string;
+    branch: string | null;
+    ifsc: string | null;
+    name: string | null;
+    account: string | null;
+  } | null;
+  reraAccount: {
+    deposit: number | null;
+    withdrawal: number | null;
+    balance: number | null;
+    to: string | null;
+  } | null;
   promoter: {
     name: string | null;
     type: string | null;
@@ -165,15 +219,41 @@ export type ProjectDetail = {
     label: string | null;
   } | null;
   trend: { label: string; value: number }[];
-  blocks: { name: string; progress: number | null; start: string | null; end: string | null; stages: Stage[] }[];
+  blocks: {
+    name: string;
+    progress: number | null;
+    start: string | null;
+    end: string | null;
+    stages: Stage[];
+  }[];
   commonProgress: number | null;
-  finance: { estimated: number; incurred: number; workDone: number | null; asOf: string | null } | null;
+  finance: {
+    estimated: number;
+    incurred: number;
+    workDone: number | null;
+    asOf: string | null;
+  } | null;
   quarters: Quarter[];
-  status_rows: { type: string; number: string; date: string | null; status: string | null }[];
-  annual: { year: string; status: string | null; submittedOn: string | null; pdf: string | null }[];
+  status_rows: {
+    type: string;
+    number: string;
+    date: string | null;
+    status: string | null;
+  }[];
+  annual: {
+    year: string;
+    status: string | null;
+    submittedOn: string | null;
+    pdf: string | null;
+  }[];
   filings: Filing[];
   docs: DocLink[];
-  permissions: { block: string; date: string | null; number: string | null; pdf: string | null }[];
+  permissions: {
+    block: string;
+    date: string | null;
+    number: string | null;
+    pdf: string | null;
+  }[];
   units: UnitRow[];
   /** GujRERA file ids: cover image first, then per-block site photos. */
   photos: string[];

@@ -20,10 +20,15 @@ import { RECENT_FROM } from "./types";
 
 type DbOrTx = typeof db;
 
-const chunk = <T>(arr: T[], n: number) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+const chunk = <T>(arr: T[], n: number) =>
+  Array.from({ length: Math.ceil(arr.length / n) }, (_, i) =>
+    arr.slice(i * n, i * n + n),
+  );
 
 /** Insert-or-update list-level project data. Detail columns are left untouched. */
-export async function upsertProjects(list: (Property & { district?: string })[]) {
+export async function upsertProjects(
+  list: (Property & { district?: string })[],
+) {
   const now = new Date();
   for (const part of chunk(list, 300)) {
     await db
@@ -83,10 +88,20 @@ export async function upsertProjects(list: (Property & { district?: string })[])
 }
 
 /** Append (or refresh) the inventory snapshot for the project's current filing date. */
-export async function upsertInventory(projectId: number, inv: Inventory, tx: DbOrTx = db) {
+export async function upsertInventory(
+  projectId: number,
+  inv: Inventory,
+  tx: DbOrTx = db,
+) {
   const [snap] = await tx
     .insert(t.inventorySnapshot)
-    .values({ projectId, asOf: inv.asOf, total: inv.total, booked: inv.booked, unbooked: inv.unbooked })
+    .values({
+      projectId,
+      asOf: inv.asOf,
+      total: inv.total,
+      booked: inv.booked,
+      unbooked: inv.unbooked,
+    })
     .onConflictDoUpdate({
       target: [t.inventorySnapshot.projectId, t.inventorySnapshot.asOf],
       set: {
@@ -97,11 +112,18 @@ export async function upsertInventory(projectId: number, inv: Inventory, tx: DbO
       },
     })
     .returning({ id: t.inventorySnapshot.id });
-  await tx.delete(t.inventoryBlockSnapshot).where(eq(t.inventoryBlockSnapshot.snapshotId, snap!.id));
+  await tx
+    .delete(t.inventoryBlockSnapshot)
+    .where(eq(t.inventoryBlockSnapshot.snapshotId, snap!.id));
   if (inv.blocks.length) {
-    await tx
-      .insert(t.inventoryBlockSnapshot)
-      .values(inv.blocks.map((b) => ({ snapshotId: snap!.id, blockName: b.name, booked: b.booked, unbooked: b.unbooked })));
+    await tx.insert(t.inventoryBlockSnapshot).values(
+      inv.blocks.map((b) => ({
+        snapshotId: snap!.id,
+        blockName: b.name,
+        booked: b.booked,
+        unbooked: b.unbooked,
+      })),
+    );
   }
 }
 
@@ -109,7 +131,11 @@ export async function upsertInventory(projectId: number, inv: Inventory, tx: DbO
  * Replace all detail data for a project in one transaction and stamp `detail_fetched_at`.
  * `fetchedBy` is the submitting user, or null for the bulk script.
  */
-export async function saveDetail(projectId: number, d: DetailData, fetchedBy: string | null = null) {
+export async function saveDetail(
+  projectId: number,
+  d: DetailData,
+  fetchedBy: string | null = null,
+) {
   await db.transaction(async (tx) => {
     let promoterId: number | null = null;
     if (d.promoter) {
@@ -140,50 +166,108 @@ export async function saveDetail(projectId: number, d: DetailData, fetchedBy: st
             fetchedAt: new Date(),
           },
         });
-      await tx.delete(t.promoterPartner).where(eq(t.promoterPartner.promoterId, p.id));
+      await tx
+        .delete(t.promoterPartner)
+        .where(eq(t.promoterPartner.promoterId, p.id));
       if (p.partners.length) {
-        await tx.insert(t.promoterPartner).values(p.partners.map((x) => ({ promoterId: p.id, ...x })));
+        await tx
+          .insert(t.promoterPartner)
+          .values(p.partners.map((x) => ({ promoterId: p.id, ...x })));
       }
-      await tx.delete(t.previousProject).where(eq(t.previousProject.promoterId, p.id));
+      await tx
+        .delete(t.previousProject)
+        .where(eq(t.previousProject.promoterId, p.id));
       if (d.previous.length) {
-        await tx.insert(t.previousProject).values(d.previous.map((x) => ({ promoterId: p.id, ...x })));
+        await tx
+          .insert(t.previousProject)
+          .values(d.previous.map((x) => ({ promoterId: p.id, ...x })));
       }
     }
 
     await tx
       .update(t.project)
-      .set({ ...d.project, promoterId, detailFetchedAt: new Date(), detailFetchedBy: fetchedBy })
+      .set({
+        ...d.project,
+        promoterId,
+        detailFetchedAt: new Date(),
+        detailFetchedBy: fetchedBy,
+      })
       .where(eq(t.project.id, projectId));
 
     // Blocks (stages cascade)
-    await tx.delete(t.projectBlock).where(eq(t.projectBlock.projectId, projectId));
+    await tx
+      .delete(t.projectBlock)
+      .where(eq(t.projectBlock.projectId, projectId));
     for (const b of d.blocks) {
       const [row] = await tx
         .insert(t.projectBlock)
-        .values({ projectId, name: b.name, startDate: b.startDate, endDate: b.endDate, progressPct: b.progressPct })
+        .values({
+          projectId,
+          name: b.name,
+          startDate: b.startDate,
+          endDate: b.endDate,
+          progressPct: b.progressPct,
+        })
         .onConflictDoNothing()
         .returning({ id: t.projectBlock.id });
       if (row && b.stages.length) {
-        await tx.insert(t.blockStage).values(b.stages.map((s) => ({ blockId: row.id, ...s })));
+        await tx
+          .insert(t.blockStage)
+          .values(b.stages.map((s) => ({ blockId: row.id, ...s })));
       }
     }
 
-    const replace = async <T extends { projectId: number }>(table: any, rows: T[]) => {
+    const replace = async <T extends { projectId: number }>(
+      table: any,
+      rows: T[],
+    ) => {
       await tx.delete(table).where(eq(table.projectId, projectId));
-      for (const part of chunk(rows, 500)) await tx.insert(table).values(part).onConflictDoNothing();
+      for (const part of chunk(rows, 500))
+        await tx.insert(table).values(part).onConflictDoNothing();
     };
-    await replace(t.projectAmenity, d.amenities.map((x) => ({ projectId, ...x })));
-    await replace(t.progressPoint, d.trend.map((x) => ({ projectId, ...x })));
-    await replace(t.quarterFiling, d.quarters.map((x) => ({ projectId, ...x })));
-    await replace(t.annualFiling, d.annual.map((x) => ({ projectId, ...x })));
-    await replace(t.filingCertificate, d.certificates.map((x) => ({ projectId, ...x })));
-    await replace(t.projectDocument, d.docs.map((x) => ({ projectId, ...x })));
-    await replace(t.buildingUsePermission, d.permissions.map((x) => ({ projectId, ...x })));
-    await replace(t.projectProfessional, d.professionals.map((x) => ({ projectId, ...x })));
-    await replace(t.projectUnit, d.units.map((x) => ({ projectId, ...x })));
-    await replace(t.projectPhoto, d.photos.map((fileUid, i) => ({ projectId, fileUid, sortOrder: i })));
+    await replace(
+      t.projectAmenity,
+      d.amenities.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.progressPoint,
+      d.trend.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.quarterFiling,
+      d.quarters.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.annualFiling,
+      d.annual.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.filingCertificate,
+      d.certificates.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.projectDocument,
+      d.docs.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.buildingUsePermission,
+      d.permissions.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.projectProfessional,
+      d.professionals.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.projectUnit,
+      d.units.map((x) => ({ projectId, ...x })),
+    );
+    await replace(
+      t.projectPhoto,
+      d.photos.map((fileUid, i) => ({ projectId, fileUid, sortOrder: i })),
+    );
 
-    if (d.inventory) await upsertInventory(projectId, d.inventory, tx as unknown as DbOrTx);
+    if (d.inventory)
+      await upsertInventory(projectId, d.inventory, tx as unknown as DbOrTx);
   });
 }
 
@@ -191,7 +275,8 @@ const POLYGON_ZOOM = 14;
 const MAX_POLYGONS = 400;
 
 /** Letters and digits only, one space between words: "S.G. Highway" and "sg  highway" compare alike. */
-const normalized = (col: SQL) => sql`regexp_replace(lower(${col}), '[^[:alnum:]]+', ' ', 'g')`;
+const normalized = (col: SQL) =>
+  sql`regexp_replace(lower(${col}), '[^[:alnum:]]+', ' ', 'g')`;
 const haystack = sql`p.search_text`;
 
 /** pg_trgm is optional: typo matching switches on by itself once the extension is installed. */
@@ -211,7 +296,10 @@ export function searchTokens(q: string): string[] {
   const out: string[] = [];
   let initials = "";
   // "S.G. Highway" is typed many ways; single letters in a row become one word ("sg").
-  for (const w of q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)) {
+  for (const w of q
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)) {
     if ([...w].length === 1 && /\p{L}/u.test(w)) {
       initials += w;
       continue;
@@ -238,7 +326,11 @@ export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
     // One letter would match nearly every project: the screen asks for more instead.
     if ([...tokens.join("")].length < 2) return { rows: [], closeMatch: false };
     const phrase = tokens.join(" ");
-    const every = (text: SQL) => sql.join(tokens.map((t) => sql`${text} like ${`%${t}%`}`), sql` and `);
+    const every = (text: SQL) =>
+      sql.join(
+        tokens.map((t) => sql`${text} like ${`%${t}%`}`),
+        sql` and `,
+      );
     const name = normalized(sql`p.name`);
     const where = sql`((${every(haystack)}) or replace(${haystack}, ' ', '') like ${`%${tokens.join("")}%`})`;
     const rank = sql`(
@@ -251,10 +343,17 @@ export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
       + (case when p.lat is not null and not p.bad_coordinates then 5 else 0 end)
     )`;
     const rows = await projectRows(where, sql`${rank} desc, p.id`);
-    if (rows.length > 0 || !(await hasTrigram())) return { rows, closeMatch: false };
+    if (rows.length > 0 || !(await hasTrigram()))
+      return { rows, closeMatch: false };
 
-    const close = sql.join(tokens.map((t) => sql`word_similarity(${t}, ${haystack}) >= 0.5`), sql` and `);
-    const score = sql.join(tokens.map((t) => sql`word_similarity(${t}, ${haystack})`), sql` + `);
+    const close = sql.join(
+      tokens.map((t) => sql`word_similarity(${t}, ${haystack}) >= 0.5`),
+      sql` and `,
+    );
+    const score = sql.join(
+      tokens.map((t) => sql`word_similarity(${t}, ${haystack})`),
+      sql` + `,
+    );
     const fuzzy = await projectRows(close, sql`(${score}) desc, p.id`);
     return { rows: fuzzy, closeMatch: fuzzy.length > 0 };
   }
@@ -262,14 +361,22 @@ export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
   const where = input.bbox
     ? sql`p.lat between ${input.bbox.south} and ${input.bbox.north} and p.lng between ${input.bbox.west} and ${input.bbox.east}`
     : sql`true`;
-  return { rows: await projectRows(where, sql`p.id`, sql``, true), closeMatch: false };
+  return {
+    rows: await projectRows(where, sql`p.id`, sql``, true),
+    closeMatch: false,
+  };
 }
 
 /**
  * Lean projects with their latest inventory. `where` and `orderBy` may use alias `p`, and `up` if joined.
  * `plottedOnly` drops projects with no usable map location.
  */
-async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``, plottedOnly = false) {
+async function projectRows(
+  where: SQL,
+  orderBy: SQL,
+  join: SQL = sql``,
+  plottedOnly = false,
+) {
   const res = await db.execute(sql`
     select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng, p.bad_coordinates,
            p.unit_area_min_m2, p.unit_area_max_m2, p.unit_cost_min, p.unit_cost_max,
@@ -296,8 +403,14 @@ async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``, plottedO
       address: (r.address as string) ?? null,
       lat: r.lat == null || r.bad_coordinates ? null : Number(r.lat),
       lng: r.lng == null || r.bad_coordinates ? null : Number(r.lng),
-      areaRange: [n(r.unit_area_min_m2), n(r.unit_area_max_m2)] as [number | null, number | null],
-      costRange: [n(r.unit_cost_min), n(r.unit_cost_max)] as [number | null, number | null],
+      areaRange: [n(r.unit_area_min_m2), n(r.unit_area_max_m2)] as [
+        number | null,
+        number | null,
+      ],
+      costRange: [n(r.unit_cost_min), n(r.unit_cost_max)] as [
+        number | null,
+        number | null,
+      ],
     } satisfies MapProject,
     inventory:
       r.total == null
@@ -313,7 +426,9 @@ async function projectRows(where: SQL, orderBy: SQL, join: SQL = sql``, plottedO
 }
 
 /** A user's saved projects, newest save first. */
-export async function readSavedProjects(userId: string): Promise<SavedProjects> {
+export async function readSavedProjects(
+  userId: string,
+): Promise<SavedProjects> {
   const rows = await projectRows(
     sql`up.user_id = ${userId}`,
     sql`up.created_at desc`,
@@ -325,7 +440,10 @@ export async function readSavedProjects(userId: string): Promise<SavedProjects> 
     markers: rows.map((r) => r.project),
     inventory,
     // The map fits to these, so the current zoom does not matter.
-    polygons: await readPolygons(rows.map((r) => r.project.id), Number.POSITIVE_INFINITY),
+    polygons: await readPolygons(
+      rows.map((r) => r.project.id),
+      Number.POSITIVE_INFINITY,
+    ),
   };
 }
 
@@ -338,16 +456,31 @@ export async function readSavedIds(userId: string): Promise<number[]> {
 }
 
 /** Save or unsave. Repeating either is harmless. Returns false if the project does not exist. */
-export async function setProjectSaved(userId: string, projectId: number, saved: boolean): Promise<boolean> {
+export async function setProjectSaved(
+  userId: string,
+  projectId: number,
+  saved: boolean,
+): Promise<boolean> {
   if (!saved) {
     await db
       .delete(t.userProjects)
-      .where(and(eq(t.userProjects.userId, userId), eq(t.userProjects.projectId, projectId)));
+      .where(
+        and(
+          eq(t.userProjects.userId, userId),
+          eq(t.userProjects.projectId, projectId),
+        ),
+      );
     return true;
   }
-  const [p] = await db.select({ id: t.project.id }).from(t.project).where(eq(t.project.id, projectId));
+  const [p] = await db
+    .select({ id: t.project.id })
+    .from(t.project)
+    .where(eq(t.project.id, projectId));
   if (!p) return false;
-  await db.insert(t.userProjects).values({ userId, projectId }).onConflictDoNothing();
+  await db
+    .insert(t.userProjects)
+    .values({ userId, projectId })
+    .onConflictDoNothing();
   return true;
 }
 
@@ -360,26 +493,44 @@ export async function countFlagged(): Promise<number> {
 }
 
 /** Outlines for the given projects, only when zoomed in and few enough to be worth sending. */
-export async function readPolygons(ids: number[], zoom: number): Promise<Record<string, [number, number][]>> {
-  if (zoom < POLYGON_ZOOM || ids.length === 0 || ids.length > MAX_POLYGONS) return {};
+export async function readPolygons(
+  ids: number[],
+  zoom: number,
+): Promise<Record<string, [number, number][]>> {
+  if (zoom < POLYGON_ZOOM || ids.length === 0 || ids.length > MAX_POLYGONS)
+    return {};
   const rows = await db
     .select({ id: t.project.id, polygon: t.project.polygon })
     .from(t.project)
     .where(inArray(t.project.id, ids));
   const out: Record<string, [number, number][]> = {};
-  for (const r of rows) if (r.polygon && r.polygon.length >= 3) out[r.id] = r.polygon;
+  for (const r of rows)
+    if (r.polygon && r.polygon.length >= 3) out[r.id] = r.polygon;
   return out;
 }
 
 /** When the project list was last refreshed by the bulk fetch (newest `fetched_at`), or null if empty. */
 export async function latestProjectFetch(): Promise<Date | null> {
-  const [r] = await db.select({ at: sql<Date | null>`max(${t.project.fetchedAt})` }).from(t.project);
+  const [r] = await db
+    .select({ at: sql<Date | null>`max(${t.project.fetchedAt})` })
+    .from(t.project);
   return r?.at ? new Date(r.at) : null;
 }
 
-/** Bulk-fetched facts for one project, with the latest inventory and its block breakdown. */
-export async function readBasic(projectId: number): Promise<ProjectBasic | null> {
-  const [p] = await db.select().from(t.project).where(eq(t.project.id, projectId));
+/** "12/04/2023 - 31/07/2028", the format of GujRERA's bulk list, gives "2028-07-31". */
+function periodEnd(period: string | null): string | null {
+  const m = /-\s*(\d{2})\/(\d{2})\/(\d{4})\s*$/.exec(period ?? "");
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+/** Saved facts for one project, with the latest inventory and its block breakdown. */
+export async function readBasic(
+  projectId: number,
+): Promise<ProjectBasic | null> {
+  const [p] = await db
+    .select()
+    .from(t.project)
+    .where(eq(t.project.id, projectId));
   if (!p) return null;
   const [snap] = await db
     .select()
@@ -388,8 +539,13 @@ export async function readBasic(projectId: number): Promise<ProjectBasic | null>
     .orderBy(desc(t.inventorySnapshot.fetchedAt))
     .limit(1);
   const blocks = snap
-    ? await db.select().from(t.inventoryBlockSnapshot).where(eq(t.inventoryBlockSnapshot.snapshotId, snap.id))
+    ? await db
+        .select()
+        .from(t.inventoryBlockSnapshot)
+        .where(eq(t.inventoryBlockSnapshot.snapshotId, snap.id))
     : [];
+  const deadline =
+    p.extendedEndDate ?? p.endDate ?? periodEnd(p.registrationPeriod);
   return {
     project: {
       id: p.id,
@@ -416,18 +572,37 @@ export async function readBasic(projectId: number): Promise<ProjectBasic | null>
           booked: snap.booked,
           unbooked: snap.unbooked,
           asOf: snap.asOf,
-          blocks: blocks.map((b) => ({ name: b.blockName, booked: b.booked, unbooked: b.unbooked })),
+          blocks: blocks.map((b) => ({
+            name: b.blockName,
+            booked: b.booked,
+            unbooked: b.unbooked,
+          })),
         }
       : null,
+    possession: deadline
+      ? { date: deadline, extended: !!p.extendedEndDate }
+      : null,
+    progress:
+      p.progressOverallPct != null || p.timeElapsedPct != null
+        ? { overall: p.progressOverallPct, timeElapsed: p.timeElapsedPct }
+        : null,
   };
 }
 
 /** How many project details this user has supplied within the window. Works across server instances. */
-export async function recentSubmissionCount(userId: string, windowMs: number): Promise<number> {
+export async function recentSubmissionCount(
+  userId: string,
+  windowMs: number,
+): Promise<number> {
   const [r] = await db
     .select({ c: sql<number>`count(*)::int` })
     .from(t.project)
-    .where(and(eq(t.project.detailFetchedBy, userId), gt(t.project.detailFetchedAt, new Date(Date.now() - windowMs))));
+    .where(
+      and(
+        eq(t.project.detailFetchedBy, userId),
+        gt(t.project.detailFetchedAt, new Date(Date.now() - windowMs)),
+      ),
+    );
   return r?.c ?? 0;
 }
 
@@ -445,10 +620,19 @@ export async function getDetailMeta(projectId: number) {
 }
 
 function deriveQuarters(
-  rows: { quarter: string; period: string | null; dueOn: string | null; submittedOn: string | null; rawStatus: string | null }[],
+  rows: {
+    quarter: string;
+    period: string | null;
+    dueOn: string | null;
+    submittedOn: string | null;
+    rawStatus: string | null;
+  }[],
 ): Quarter[] {
   const now = Date.now();
-  const lastSubmitted = rows.reduce((m, q, i) => (q.rawStatus === "SUBMITTED" ? i : m), -1);
+  const lastSubmitted = rows.reduce(
+    (m, q, i) => (q.rawStatus === "SUBMITTED" ? i : m),
+    -1,
+  );
   return rows.map((q, i) => {
     const due = q.dueOn ? new Date(q.dueOn).getTime() : null;
     const status: QuarterStatus =
@@ -459,13 +643,24 @@ function deriveQuarters(
           : due != null && due < now
             ? "overdue"
             : "upcoming";
-    return { name: q.quarter, period: q.period ?? "", due: q.dueOn, submitted: q.submittedOn, status };
+    return {
+      name: q.quarter,
+      period: q.period ?? "",
+      due: q.dueOn,
+      submitted: q.submittedOn,
+      status,
+    };
   });
 }
 
 /** Assemble the full project view from saved rows. Returns null if detail was never fetched. */
-export async function readDetail(projectId: number): Promise<ProjectDetail | null> {
-  const [p] = await db.select().from(t.project).where(eq(t.project.id, projectId));
+export async function readDetail(
+  projectId: number,
+): Promise<ProjectDetail | null> {
+  const [p] = await db
+    .select()
+    .from(t.project)
+    .where(eq(t.project.id, projectId));
   if (!p || !p.detailFetchedAt) return null;
 
   const [
@@ -482,32 +677,90 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
     photos,
     promoterRows,
   ] = await Promise.all([
-    db.select().from(t.projectBlock).where(eq(t.projectBlock.projectId, projectId)).orderBy(asc(t.projectBlock.id)),
-    db.select().from(t.projectAmenity).where(eq(t.projectAmenity.projectId, projectId)).orderBy(asc(t.projectAmenity.id)),
-    db.select().from(t.progressPoint).where(eq(t.progressPoint.projectId, projectId)).orderBy(asc(t.progressPoint.sortOrder)),
-    db.select().from(t.quarterFiling).where(eq(t.quarterFiling.projectId, projectId)).orderBy(asc(t.quarterFiling.sortOrder)),
-    db.select().from(t.annualFiling).where(eq(t.annualFiling.projectId, projectId)).orderBy(asc(t.annualFiling.financialYear)),
-    db.select().from(t.filingCertificate).where(eq(t.filingCertificate.projectId, projectId)).orderBy(asc(t.filingCertificate.sortOrder)),
-    db.select().from(t.projectDocument).where(eq(t.projectDocument.projectId, projectId)).orderBy(asc(t.projectDocument.id)),
-    db.select().from(t.buildingUsePermission).where(eq(t.buildingUsePermission.projectId, projectId)),
-    db.select().from(t.projectProfessional).where(eq(t.projectProfessional.projectId, projectId)).orderBy(asc(t.projectProfessional.id)),
-    db.select().from(t.projectUnit).where(eq(t.projectUnit.projectId, projectId)).orderBy(asc(t.projectUnit.id)),
-    db.select().from(t.projectPhoto).where(eq(t.projectPhoto.projectId, projectId)).orderBy(asc(t.projectPhoto.sortOrder)),
-    p.promoterId ? db.select().from(t.promoter).where(eq(t.promoter.id, p.promoterId)) : Promise.resolve([]),
+    db
+      .select()
+      .from(t.projectBlock)
+      .where(eq(t.projectBlock.projectId, projectId))
+      .orderBy(asc(t.projectBlock.id)),
+    db
+      .select()
+      .from(t.projectAmenity)
+      .where(eq(t.projectAmenity.projectId, projectId))
+      .orderBy(asc(t.projectAmenity.id)),
+    db
+      .select()
+      .from(t.progressPoint)
+      .where(eq(t.progressPoint.projectId, projectId))
+      .orderBy(asc(t.progressPoint.sortOrder)),
+    db
+      .select()
+      .from(t.quarterFiling)
+      .where(eq(t.quarterFiling.projectId, projectId))
+      .orderBy(asc(t.quarterFiling.sortOrder)),
+    db
+      .select()
+      .from(t.annualFiling)
+      .where(eq(t.annualFiling.projectId, projectId))
+      .orderBy(asc(t.annualFiling.financialYear)),
+    db
+      .select()
+      .from(t.filingCertificate)
+      .where(eq(t.filingCertificate.projectId, projectId))
+      .orderBy(asc(t.filingCertificate.sortOrder)),
+    db
+      .select()
+      .from(t.projectDocument)
+      .where(eq(t.projectDocument.projectId, projectId))
+      .orderBy(asc(t.projectDocument.id)),
+    db
+      .select()
+      .from(t.buildingUsePermission)
+      .where(eq(t.buildingUsePermission.projectId, projectId)),
+    db
+      .select()
+      .from(t.projectProfessional)
+      .where(eq(t.projectProfessional.projectId, projectId))
+      .orderBy(asc(t.projectProfessional.id)),
+    db
+      .select()
+      .from(t.projectUnit)
+      .where(eq(t.projectUnit.projectId, projectId))
+      .orderBy(asc(t.projectUnit.id)),
+    db
+      .select()
+      .from(t.projectPhoto)
+      .where(eq(t.projectPhoto.projectId, projectId))
+      .orderBy(asc(t.projectPhoto.sortOrder)),
+    p.promoterId
+      ? db.select().from(t.promoter).where(eq(t.promoter.id, p.promoterId))
+      : Promise.resolve([]),
   ]);
 
   const stages = blocks.length
     ? await db
         .select()
         .from(t.blockStage)
-        .where(inArray(t.blockStage.blockId, blocks.map((b) => b.id)))
+        .where(
+          inArray(
+            t.blockStage.blockId,
+            blocks.map((b) => b.id),
+          ),
+        )
         .orderBy(asc(t.blockStage.sortOrder))
     : [];
 
   const [partners, previous] = p.promoterId
     ? await Promise.all([
-        db.select().from(t.promoterPartner).where(eq(t.promoterPartner.promoterId, p.promoterId)).orderBy(asc(t.promoterPartner.id)),
-        db.select().from(t.previousProject).where(eq(t.previousProject.promoterId, p.promoterId)).orderBy(asc(t.previousProject.id)),
+        db
+          .select()
+          .from(t.promoterPartner)
+          .where(eq(t.promoterPartner.promoterId, p.promoterId))
+          .orderBy(asc(t.promoterPartner.id)),
+        db
+          .select()
+          .from(t.previousProject)
+          .where(eq(t.previousProject.promoterId, p.promoterId))
+          .orderBy(asc(t.previousProject.id)),
       ])
     : [[], []];
   const pr = promoterRows[0];
@@ -515,7 +768,12 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
   const role = (r: string): Professional[] =>
     pros
       .filter((x) => x.role === r)
-      .map((x) => ({ name: x.name, reg: x.licenceNo, years: x.yearsExperience, address: x.address }));
+      .map((x) => ({
+        name: x.name,
+        reg: x.licenceNo,
+        years: x.yearsExperience,
+        address: x.address,
+      }));
 
   return {
     fetchedAt: p.detailFetchedAt.toISOString(),
@@ -525,13 +783,23 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
     start: p.startDate,
     end: p.endDate,
     extendedEnd: p.extendedEndDate,
-    affordable: p.affordableHousing == null ? null : p.affordableHousing ? "YES" : "NO",
+    affordable:
+      p.affordableHousing == null ? null : p.affordableHousing ? "YES" : "NO",
     blockCount: p.blockCount,
-    land: { total: p.landAreaM2, open: p.openAreaM2, covered: p.coveredAreaM2, carpet: p.totalCarpetAreaM2 },
+    land: {
+      total: p.landAreaM2,
+      open: p.openAreaM2,
+      covered: p.coveredAreaM2,
+      carpet: p.totalCarpetAreaM2,
+    },
     cost: { land: p.landCost, estimated: p.estimatedCost, total: p.totalCost },
     coveredParking: p.coveredParking,
     certificateUid: p.certificateUid,
-    amenities: amenities.map((a) => ({ label: a.amenity, planned: true, done: a.donePct })),
+    amenities: amenities.map((a) => ({
+      label: a.amenity,
+      planned: true,
+      done: a.donePct,
+    })),
     collectionBank: p.collectionBankName
       ? {
           bank: p.collectionBankName,
@@ -566,7 +834,11 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
     engineers: role("engineer"),
     contractors: role("contractor"),
     agents: role("agent"),
-    previous: previous.map((x) => ({ name: x.name, status: x.status, address: x.address })),
+    previous: previous.map((x) => ({
+      name: x.name,
+      status: x.status,
+      address: x.address,
+    })),
     scores:
       p.progressOverallPct != null || p.timeElapsedPct != null
         ? {
@@ -585,7 +857,12 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
       end: b.endDate,
       stages: stages
         .filter((s) => s.blockId === b.id)
-        .map((s) => ({ label: s.stage, done: s.donePct, start: s.plannedStart, end: s.plannedEnd })),
+        .map((s) => ({
+          label: s.stage,
+          done: s.donePct,
+          start: s.plannedStart,
+          end: s.plannedEnd,
+        })),
     })),
     commonProgress: p.commonAmenitiesPct,
     finance:
@@ -593,16 +870,39 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
         ? {
             estimated: p.costEstimatedForm2,
             incurred: p.costIncurredForm2,
-            workDone: p.costEstimatedForm2 ? Math.round((p.costIncurredForm2 / p.costEstimatedForm2) * 1000) / 10 : null,
+            workDone: p.costEstimatedForm2
+              ? Math.round(
+                  (p.costIncurredForm2 / p.costEstimatedForm2) * 1000,
+                ) / 10
+              : null,
             asOf: p.costIncurredAsOf,
           }
         : null,
     quarters: deriveQuarters(quarters),
     status_rows: [
-      ...(p.approvedOn ? [{ type: "Registration", number: p.regNo, date: p.approvedOn, status: null }] : []),
-      ...annual.map((a) => ({ type: "Annual Compliance", number: a.financialYear, date: a.submittedOn, status: a.status })),
+      ...(p.approvedOn
+        ? [
+            {
+              type: "Registration",
+              number: p.regNo,
+              date: p.approvedOn,
+              status: null,
+            },
+          ]
+        : []),
+      ...annual.map((a) => ({
+        type: "Annual Compliance",
+        number: a.financialYear,
+        date: a.submittedOn,
+        status: a.status,
+      })),
     ],
-    annual: annual.map((a) => ({ year: a.financialYear, status: a.status, submittedOn: a.submittedOn, pdf: a.pdfUid })),
+    annual: annual.map((a) => ({
+      year: a.financialYear,
+      status: a.status,
+      submittedOn: a.submittedOn,
+      pdf: a.pdfUid,
+    })),
     filings: certs.map((c) => ({
       type: c.type,
       date: c.submittedOn,
@@ -612,7 +912,12 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
       form8: c.form8Uid,
     })),
     docs: docs.map((d) => ({ label: d.kind, uid: d.fileUid })),
-    permissions: perms.map((x) => ({ block: x.blockName ?? "", date: x.issuedOn, number: x.certNo, pdf: x.fileUid })),
+    permissions: perms.map((x) => ({
+      block: x.blockName ?? "",
+      date: x.issuedOn,
+      number: x.certNo,
+      pdf: x.fileUid,
+    })),
     units: units.map((u) => ({
       block: u.block,
       flat: u.flat,
@@ -626,17 +931,25 @@ export async function readDetail(projectId: number): Promise<ProjectDetail | nul
   };
 }
 
-
-
 /** Ids of projects with no inventory snapshot, or one fetched more than 24h ago (all ids if `force`). */
-export async function projectIdsNeedingInventory(force = false): Promise<{ ids: number[]; total: number }> {
+export async function projectIdsNeedingInventory(
+  force = false,
+): Promise<{ ids: number[]; total: number }> {
   const rows = await db
-    .select({ id: t.project.id, last: sql<Date | null>`max(${t.inventorySnapshot.fetchedAt})` })
+    .select({
+      id: t.project.id,
+      last: sql<Date | null>`max(${t.inventorySnapshot.fetchedAt})`,
+    })
     .from(t.project)
-    .leftJoin(t.inventorySnapshot, eq(t.inventorySnapshot.projectId, t.project.id))
+    .leftJoin(
+      t.inventorySnapshot,
+      eq(t.inventorySnapshot.projectId, t.project.id),
+    )
     .groupBy(t.project.id);
   const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-  const ids = rows.filter((r) => force || !r.last || new Date(r.last).getTime() < cutoff).map((r) => r.id);
+  const ids = rows
+    .filter((r) => force || !r.last || new Date(r.last).getTime() < cutoff)
+    .map((r) => r.id);
   return { ids, total: rows.length };
 }
 
@@ -644,7 +957,10 @@ export async function projectIdsNeedingInventory(force = false): Promise<{ ids: 
  * Projects whose full detail is missing or older than 24h, most useful first: not fully booked and
  * updated on RERA in 2025 or later (unless `all`). Used by the bulk detail fetch script.
  */
-export async function projectsNeedingDetail(opts: { all?: boolean; limit?: number }) {
+export async function projectsNeedingDetail(opts: {
+  all?: boolean;
+  limit?: number;
+}) {
   const res = await db.execute(sql`
     select p.id, p.cover_image_uid
     from project p
@@ -658,21 +974,30 @@ export async function projectsNeedingDetail(opts: { all?: boolean; limit?: numbe
     order by i.as_of desc nulls last, p.id
     ${opts.limit ? sql`limit ${opts.limit}` : sql``}
   `);
-  return (res.rows as { id: number; cover_image_uid: string | null }[]).map((r) => ({
-    id: r.id,
-    coverUid: r.cover_image_uid,
-  }));
+  return (res.rows as { id: number; cover_image_uid: string | null }[]).map(
+    (r) => ({
+      id: r.id,
+      coverUid: r.cover_image_uid,
+    }),
+  );
 }
 
 /** Saved nearby places for a project, with its map point (null when it has no usable location). */
 export async function readNearby(id: number) {
   const [p] = await db
-    .select({ lat: t.project.lat, lng: t.project.lng, bad: t.project.badCoordinates })
+    .select({
+      lat: t.project.lat,
+      lng: t.project.lng,
+      bad: t.project.badCoordinates,
+    })
     .from(t.project)
     .where(eq(t.project.id, id));
   if (!p) return null;
   const [n] = await db
-    .select({ data: t.projectNearby.data, fetchedAt: t.projectNearby.fetchedAt })
+    .select({
+      data: t.projectNearby.data,
+      fetchedAt: t.projectNearby.fetchedAt,
+    })
     .from(t.projectNearby)
     .where(eq(t.projectNearby.projectId, id));
   return {
@@ -682,24 +1007,42 @@ export async function readNearby(id: number) {
   };
 }
 
-export async function saveNearby(id: number, data: NearbyData, userId: string | null) {
+export async function saveNearby(
+  id: number,
+  data: NearbyData,
+  userId: string | null,
+) {
   const row = { projectId: id, data, fetchedAt: new Date(), fetchedBy: userId };
   await db
     .insert(t.projectNearby)
     .values(row)
-    .onConflictDoUpdate({ target: t.projectNearby.projectId, set: { data, fetchedAt: row.fetchedAt, fetchedBy: userId } });
+    .onConflictDoUpdate({
+      target: t.projectNearby.projectId,
+      set: { data, fetchedAt: row.fetchedAt, fetchedBy: userId },
+    });
 }
 
-export async function recentNearbyCount(userId: string, windowMs: number): Promise<number> {
+export async function recentNearbyCount(
+  userId: string,
+  windowMs: number,
+): Promise<number> {
   const [r] = await db
     .select({ c: sql<number>`count(*)::int` })
     .from(t.projectNearby)
-    .where(and(eq(t.projectNearby.fetchedBy, userId), gt(t.projectNearby.fetchedAt, new Date(Date.now() - windowMs))));
+    .where(
+      and(
+        eq(t.projectNearby.fetchedBy, userId),
+        gt(t.projectNearby.fetchedAt, new Date(Date.now() - windowMs)),
+      ),
+    );
   return r?.c ?? 0;
 }
 
 /** Plottable projects with no nearby data or a copy older than the TTL, most useful first. For the bulk script. */
-export async function projectsNeedingNearby(opts: { all?: boolean; limit?: number }) {
+export async function projectsNeedingNearby(opts: {
+  all?: boolean;
+  limit?: number;
+}) {
   const res = await db.execute(sql`
     select p.id, p.lat, p.lng
     from project p
