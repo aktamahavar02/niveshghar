@@ -116,6 +116,24 @@ export type ProjectBasic = {
   progress: { overall: number | null; timeElapsed: number | null } | null;
 };
 
+/** A place from the map's place search. `bounds` is the area to frame on the map. */
+export type PlaceSuggestion = {
+  id: string;
+  name: string;
+  kind: string;
+  /** Nearest city or town. */
+  context: string | null;
+  lat: number;
+  lng: number;
+  bounds: { south: number; north: number; west: number; east: number };
+};
+
+export type PlaceSearchResult = {
+  places: PlaceSuggestion[];
+  /** Nothing matched as typed, so these are the closest spellings. */
+  closeMatch: boolean;
+};
+
 /** What a signed-in user gets. `needsRefresh` tells their browser to fetch from GujRERA and submit. */
 export type DetailView = {
   detail: ProjectDetail | null;

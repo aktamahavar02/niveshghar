@@ -10,21 +10,14 @@ import { trpc } from "@/utils/trpc";
 
 import { hasLocation, PAGE_SIZE, type Recency, type SortKey, sortProperties } from "./constants";
 import { patchSlot, readFilters, readSlot, saveFilters, scopeFor } from "./map-state";
+import PlaceSearch, { type Place } from "./place-search";
 import PropertyMap from "./property-map";
 import PropertyPreview from "./property-preview";
 import PropertySidebar from "./property-sidebar";
 import type { Property } from "./types";
+import { useDebounced } from "./use-debounced";
 
 type View = { zoom: number; bbox: { south: number; north: number; west: number; east: number } };
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(id);
-  }, [value, ms]);
-  return v;
-}
 
 /** Above the server's outline threshold, so results get outlines whenever there are few enough. */
 const ALWAYS_OUTLINE_ZOOM = 20;
@@ -49,6 +42,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const scope = scopeFor(mode, q);
   const [selectedId, setSelectedId] = useState(() => readSlot(scope).selectedId ?? null);
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
   // "Show more" is per search: a new search starts again at the first page.
   const [pages, setPages] = useState({ scope: "", count: 1 });
 
@@ -58,6 +52,9 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
 
   // Each search, the whole map and the Saved tab keep their own open project.
   useEffect(() => setSelectedId(readSlot(scope).selectedId ?? null), [scope]);
+
+  // A place belongs to the open map. Coming back to it from a search must not fly there again.
+  useEffect(() => setPlace(null), [scope]);
 
   // The URL owns the search, so back, forward and shared links land on the same results.
   useEffect(() => setDraft(q), [q]);
@@ -180,8 +177,18 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
           inventory={inventory}
           selected={results.find((p) => p.id === selectedId) ?? null}
           focus={focus}
+          place={place}
           onSelect={select}
         />
+        {browsing && (
+          <PlaceSearch
+            onPick={(next) => {
+              closePreview();
+              setPlace(next);
+            }}
+            onClear={() => setPlace(null)}
+          />
+        )}
         {selectedId != null && <PropertyPreview key={selectedId} id={selectedId} onClose={closePreview} />}
         {updating && (
           <div

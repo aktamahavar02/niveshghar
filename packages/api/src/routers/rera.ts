@@ -4,6 +4,7 @@ import z from "zod";
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { detailDataSchema } from "../rera/detail-schema";
 import { nearbyDataSchema } from "../rera/nearby";
+import { allowPlaceSearch, searchPlaces } from "../rera/places";
 import { getDetailView, getNearbyView, submitDetail, submitNearby } from "../rera/service";
 import {
   countFlagged,
@@ -76,7 +77,15 @@ export const reraRouter = router({
     };
   }),
 
-  /** Bulk-fetched facts for one project. Public: needs no login and no GujRERA call. */
+  /** Suggestions for the map's place search, from our own copy of OpenStreetMap's names. */
+  places: publicProcedure.input(z.object({ query: z.string().max(80) })).query(async ({ input, ctx }) => {
+    if (!allowPlaceSearch(ctx.ip)) {
+      throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many searches. Try again in a minute." });
+    }
+    return searchPlaces(input.query);
+  }),
+
+  /** Saved facts for one project. Public: needs no login and no GujRERA call. */
   basic: publicProcedure.input(projectId).query(async ({ input }) => {
     const b = await readBasic(input.id);
     if (!b) throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });

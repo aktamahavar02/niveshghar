@@ -16,6 +16,7 @@ import {
 
 import { colorFor, hasLocation, type InventoryMap, inrCompact, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import type { MapView } from "./map-state";
+import type { Place } from "./place-search";
 import { useAreaUnit } from "./use-area-unit";
 import type { Property } from "./types";
 
@@ -113,6 +114,23 @@ function GlideToFocus({ focus }: { focus: { lat: number; lng: number } | null })
   return null;
 }
 
+/** Fly to a place from the map's place search, framing all of it: a suburb stays wider than one building. */
+function FlyToPlace({ place }: { place: Place | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!place) return;
+    const { south, west, north, east } = place.bounds;
+    const bounds = L.latLngBounds([south, west], [north, east]);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      map.fitBounds(bounds, { maxZoom: FOCUS_ZOOM, animate: false });
+      return;
+    }
+    const km = map.distance(map.getCenter(), [place.lat, place.lng]) / 1000;
+    map.flyToBounds(bounds, { maxZoom: FOCUS_ZOOM, duration: Math.min(5, 1.9 + Math.log10(1 + km) * 1.2) });
+  }, [map, place]);
+  return null;
+}
+
 // Leaflet only reacts to window resizes, so tell it when the sidebar changes the container size.
 function ResizeWatcher() {
   const map = useMap();
@@ -159,6 +177,8 @@ type Props = {
   inventory: InventoryMap;
   selected: Property | null;
   focus: { lat: number; lng: number } | null;
+  /** Picked in the map's place search. */
+  place: Place | null;
   onViewChange: (v: { zoom: number; bbox: { south: number; north: number; west: number; east: number } }) => void;
   onMoved: (v: MapView) => void;
   onSelect: (p: Property) => void;
@@ -173,6 +193,7 @@ export default function PropertyMap({
   inventory,
   selected,
   focus,
+  place,
   onViewChange,
   onMoved,
   onSelect,
@@ -210,6 +231,7 @@ export default function PropertyMap({
         <ResizeWatcher />
         <FitOnce fitKey={fitKey} properties={fitTo} restored={!!start} savedView={savedView} />
         <GlideToFocus focus={focus} />
+        <FlyToPlace place={place} />
         <ViewTracker
           onMoved={onMoved}
           onChange={(zoom, bounds) => {
@@ -263,6 +285,15 @@ export default function PropertyMap({
             }}
           />
         ))}
+
+        {place && (
+          <CircleMarker
+            center={[place.lat, place.lng]}
+            radius={7}
+            interactive={false}
+            pathOptions={{ color: "#111827", weight: 2, fillColor: "#fff", fillOpacity: 1 }}
+          />
+        )}
 
         {selected && hasLocation(selected) && (
           <CircleMarker
