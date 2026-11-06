@@ -22,7 +22,7 @@ import { useAreaUnit } from "./use-area-unit";
 import { authClient } from "@/lib/auth-client";
 import { queryClient, trpc, trpcClient } from "@/utils/trpc";
 
-import { fmtDate, toDate, type ProjectDetail, type Quarter } from "./detail";
+import { filingSummary, fmtDate, toDate, type ProjectDetail, type Quarter } from "./detail";
 import { photoUrl } from "./photos";
 import type { Property } from "./types";
 
@@ -890,12 +890,7 @@ const Q_LABEL: Record<Quarter["status"], string> = {
 
 function Compliance({ d }: { d: ProjectDetail }) {
   const q = d.quarters;
-  const filed = q.filter((x) => x.status === "submitted").length;
-  const overdue = q.filter((x) => x.status === "overdue").length;
-  const due = q.filter(
-    (x) => x.status !== "skipped" && x.status !== "upcoming",
-  ).length;
-  const annualDone = d.annual.filter((x) => x.status === "SUBMITTED").length;
+  const { filed, overdue, due, annual: annualDone } = filingSummary(d);
   return (
     <Card>
       <CardHeader>
@@ -906,7 +901,7 @@ function Compliance({ d }: { d: ProjectDetail }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="grid grid-cols-3 gap-2">
-          <Tile label="Quarterly filed" value={`${filed}/${due || q.length}`} />
+          <Tile label="Quarterly filed" value={`${filed}/${due}`} />
           <Tile label="Annual filed" value={String(annualDone)} />
           <Tile
             label="Overdue"

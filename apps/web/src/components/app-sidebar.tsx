@@ -9,6 +9,7 @@ import {
   ChevronsLeftIcon,
   ChevronsRightIcon,
   GitCompareIcon,
+  HomeIcon,
   MapIcon,
   ScaleIcon,
 } from "lucide-react";
@@ -22,14 +23,15 @@ import UserMenu from "./user-menu";
 const STORAGE_KEY = "niveshghar:app-sidebar-collapsed";
 
 const NAV = [
+  { href: "/", label: "Home", icon: HomeIcon },
   { href: "/map", label: "Map", icon: MapIcon },
   { href: "/saved", label: "Saved", icon: BookmarkIcon },
+  { href: "/compare", label: "Compare", icon: GitCompareIcon },
 ] as const;
 
 /** From the README roadmap. Shown disabled until they exist. */
 const COMING_SOON = [
   { label: "Developers", icon: Building2Icon },
-  { label: "Compare", icon: GitCompareIcon },
   { label: "Legal cases", icon: ScaleIcon },
   { label: "Alerts", icon: BellIcon },
 ];
@@ -60,7 +62,7 @@ export default function AppSidebar() {
     >
       <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between pl-2")}>
         {!collapsed && (
-          <Link href="/map" className="truncate text-sm font-semibold">
+          <Link href="/" className="truncate text-sm font-semibold">
             NiveshGhar
           </Link>
         )}
@@ -78,7 +80,7 @@ export default function AppSidebar() {
 
       <nav className="flex min-h-0 flex-1 flex-col gap-1">
         {NAV.map(({ href, label, icon: Icon }) => {
-          const active = pathname.startsWith(href) || (href === "/map" && pathname.startsWith("/projects"));
+          const active = href === "/" ? pathname === "/" || pathname.startsWith("/projects") : pathname.startsWith(href);
           return (
             <Button
               key={href}

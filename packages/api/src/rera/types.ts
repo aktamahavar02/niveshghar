@@ -61,14 +61,30 @@ export const typeKey = (projectType: string | null) =>
 /** "Recent" means the promoter's latest RERA filing is from 2025 or later. */
 export const RECENT_FROM = "2025-01-01";
 
+/** Estimated ₹ per m² outside this range (₹100 to ₹50,000 per sq ft) comes from bad data, so it is not shown. */
+export const MIN_RATE_PER_SQM = 1076;
+export const MAX_RATE_PER_SQM = 538195;
+
+/** The sidebar's filters. A range matches when any of a project's units could fall inside it. */
+export type ProjectCriteria = {
+  /** Empty means every type. */
+  types: string[];
+  budgetMin: number | null;
+  budgetMax: number | null;
+  sizeMinM2: number | null;
+  sizeMaxM2: number | null;
+  /** RERA deadline in this year or earlier. */
+  possessionByYear: number | null;
+  hideFullyBooked: boolean;
+  recentOnly: boolean;
+};
+
 export type SearchInput = {
   /** Map viewport. Ignored when `query` is set, so a search finds projects anywhere. */
   bbox?: { south: number; north: number; west: number; east: number };
   query?: string;
   zoom: number;
-  hiddenTypes: string[];
-  hideFullyBooked: boolean;
-  recentOnly: boolean;
+  criteria: ProjectCriteria;
 };
 
 export type Bounds = { south: number; north: number; west: number; east: number };
@@ -100,8 +116,6 @@ export type SearchResult = {
     matching: number;
     unlocated: number;
     byType: Record<string, number>;
-    fullyBooked: number;
-    recent: number;
   };
   /** The area holding every filtered project on the map. */
   bounds: Bounds | null;

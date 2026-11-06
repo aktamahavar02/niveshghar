@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { sortOptions, type SortKey, TYPE_ORDER } from "./constants";
+import { sortOptions, type SortKey } from "./constants";
+import { EMPTY_FILTERS, filterState } from "./filters";
 
 const KEY = "niveshghar:map-state";
 
@@ -14,21 +15,20 @@ export type MapView = z.infer<typeof mapView>;
 const slot = z.object({ view: mapView.optional(), selectedId: z.number().int().positive().nullable().optional() });
 type Slot = z.infer<typeof slot>;
 
-const filters = z.object({
-  collapsed: z.boolean(),
-  hideFullyBooked: z.boolean(),
-  recency: z.enum(["all", "recent"]),
-  sort: z.enum(sortOptions("sqm").map((o) => o.value) as [SortKey, ...SortKey[]]),
-  hiddenTypes: z.array(z.string()).transform((types) => types.filter((t) => TYPE_ORDER.includes(t))),
+const preferences = z.object({
+  collapsed: z.boolean().catch(false),
+  sort: z.enum(sortOptions("sqm").map((o) => o.value) as [SortKey, ...SortKey[]]).catch("relevance"),
+  panelOpen: z.boolean().catch(false),
+  // Anything saved by an older version of the filters is dropped rather than misread.
+  filters: filterState.catch(EMPTY_FILTERS),
 });
-export type MapFilters = z.infer<typeof filters>;
+export type MapPreferences = z.infer<typeof preferences>;
 
-const DEFAULT_FILTERS: MapFilters = {
+const DEFAULT_PREFERENCES: MapPreferences = {
   collapsed: false,
-  hideFullyBooked: true,
-  recency: "all",
   sort: "relevance",
-  hiddenTypes: [],
+  panelOpen: false,
+  filters: EMPTY_FILTERS,
 };
 
 // Only the latest search is kept, so old queries do not pile up in the browser.
@@ -36,7 +36,7 @@ const stored = z.object({
   all: slot.optional(),
   saved: slot.optional(),
   search: slot.extend({ scope: z.string() }).optional(),
-  filters: filters.optional(),
+  preferences: preferences.optional(),
 });
 type Stored = z.infer<typeof stored>;
 
@@ -75,6 +75,6 @@ export function patchSlot(scope: string, patch: Slot) {
   save(scope === "all" || scope === "saved" ? { ...s, [scope]: next } : { ...s, search: { ...next, scope } });
 }
 
-export const readFilters = (): MapFilters => load().filters ?? DEFAULT_FILTERS;
+export const readPreferences = (): MapPreferences => load().preferences ?? DEFAULT_PREFERENCES;
 
-export const saveFilters = (next: MapFilters) => save({ ...load(), filters: next });
+export const savePreferences = (next: MapPreferences) => save({ ...load(), preferences: next });

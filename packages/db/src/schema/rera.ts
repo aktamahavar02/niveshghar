@@ -118,6 +118,24 @@ export const project = pgTable(
     unitAreaMaxM2: area("unit_area_max_m2"),
     unitCostMin: money("unit_cost_min"),
     unitCostMax: money("unit_cost_max"),
+    // Cleaned by the database from the raw values above, which stay as GujRERA sent them. Its min and max are
+    // often swapped, and placeholder prices like ₹1 are common. Junk counts as missing; low is never above high.
+    costLow: money("cost_low").generatedAlwaysAs(
+      sql`least(case when unit_cost_min >= 100000 then unit_cost_min end, case when unit_cost_max >= 100000 then unit_cost_max end)`,
+    ),
+    costHigh: money("cost_high").generatedAlwaysAs(
+      sql`greatest(case when unit_cost_min >= 100000 then unit_cost_min end, case when unit_cost_max >= 100000 then unit_cost_max end)`,
+    ),
+    areaLowM2: area("area_low_m2").generatedAlwaysAs(
+      sql`least(case when unit_area_min_m2 between 5 and 50000 then unit_area_min_m2 end, case when unit_area_max_m2 between 5 and 50000 then unit_area_max_m2 end)`,
+    ),
+    areaHighM2: area("area_high_m2").generatedAlwaysAs(
+      sql`greatest(case when unit_area_min_m2 between 5 and 50000 then unit_area_min_m2 end, case when unit_area_max_m2 between 5 and 50000 then unit_area_max_m2 end)`,
+    ),
+    /** Year of the RERA deadline: extended, else from the detail, else the end of the bulk list's period. */
+    possessionYear: integer("possession_year").generatedAlwaysAs(
+      sql`coalesce(extract(year from extended_end_date), extract(year from end_date), substring(registration_period from '([0-9]{4})[[:space:]]*$')::int)::int`,
+    ),
     coverImageUid: varchar("cover_image_uid"),
     certificateUid: varchar("certificate_uid"),
     formOneId: integer("form_one_id"),

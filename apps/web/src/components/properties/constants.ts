@@ -1,4 +1,5 @@
 import type { AreaUnit } from "@niveshghar/api/preferences";
+import { MAX_RATE_PER_SQM, MIN_RATE_PER_SQM } from "@niveshghar/api/rera/types";
 
 import type { Inventory, Property } from "./types";
 
@@ -61,7 +62,9 @@ export function pricePerArea(p: Property, unit: AreaUnit): number | null {
   const [c1, c2] = p.costRange;
   const [a1, a2] = p.areaRange;
   if (!(c1 && c2 && a1 && a2) || c1 <= 0 || c2 <= 0 || a1 <= 0 || a2 <= 0) return null;
-  return Math.round((c1 + c2) / 2 / (((a1 + a2) / 2) * AREA_UNIT_INFO[unit].perSqm));
+  const perSqm = (c1 + c2) / (a1 + a2);
+  if (perSqm < MIN_RATE_PER_SQM || perSqm > MAX_RATE_PER_SQM) return null;
+  return Math.round(perSqm / AREA_UNIT_INFO[unit].perSqm);
 }
 
 /** Ordering by price per area is the same in every unit, so sorting always uses sq ft. */
@@ -75,6 +78,9 @@ export type SortKey =
   | "ppsf-desc"
   | "sold-desc"
   | "sold-asc";
+
+/** Projects the compare page shows side by side. */
+export const MAX_COMPARED = 3;
 
 /** Projects listed at a time in the sidebar; "Show more" adds this many again. */
 export const PAGE_SIZE = 50;
@@ -95,20 +101,6 @@ export type InventoryMap = Record<string, Inventory>;
 export function soldPercent(inv: Inventory | undefined): number | null {
   if (!inv || inv.total <= 0) return null;
   return Math.round((inv.booked / inv.total) * 100);
-}
-
-/** True when the project has unit data and no unbooked units are left. */
-export function isFullyBooked(inv: Inventory | undefined): boolean {
-  return !!inv && inv.total > 0 && inv.unbooked === 0;
-}
-
-export type Recency = "all" | "recent";
-/** "Recent" means the promoter's latest RERA filing is from 2025 or later. */
-export const RECENT_FROM = "2025-01-01";
-
-/** True when unit data exists and was last updated on RERA in 2025 or later. */
-export function isRecent(inv: Inventory | undefined): boolean {
-  return !!inv?.asOf && inv.asOf >= RECENT_FROM;
 }
 
 /** "7 Jul 2025" */

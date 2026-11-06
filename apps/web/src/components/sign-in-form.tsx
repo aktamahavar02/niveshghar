@@ -27,7 +27,7 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         },
         {
           onSuccess: () => {
-            router.push("/map");
+            router.push("/");
             toast.success("Sign in successful");
           },
           onError: (error) => {

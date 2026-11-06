@@ -8,14 +8,16 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { trpc } from "@/utils/trpc";
 
-import { hasLocation, PAGE_SIZE, type Recency, type SortKey, sortProperties } from "./constants";
-import { patchSlot, readFilters, readSlot, saveFilters, scopeFor } from "./map-state";
+import { hasLocation, PAGE_SIZE, type SortKey, sortProperties } from "./constants";
+import { activeFilterCount, EMPTY_FILTERS, type FilterState, toCriteria } from "./filters";
+import { patchSlot, readPreferences, readSlot, savePreferences, scopeFor } from "./map-state";
 import PlaceSearch, { type Place } from "./place-search";
 import { boundsOf } from "@/components/map/geo";
 
 import PropertyMap, { type MapPick } from "./property-map";
 import PropertyPreview from "./property-preview";
 import PropertySidebar from "./property-sidebar";
+import { useAreaUnit } from "./use-area-unit";
 import { useDebounced } from "./use-debounced";
 
 type View = { zoom: number; bbox: { south: number; north: number; west: number; east: number } };
@@ -32,12 +34,12 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const signedIn = !!session;
   const [draft, setDraft] = useState(q);
   // This component only runs in the browser (see property-map-loader), so storage is safe to read here.
-  const [remembered] = useState(readFilters);
+  const [remembered] = useState(readPreferences);
   const [collapsed, setCollapsed] = useState(remembered.collapsed);
-  const [hideFullyBooked, setHideFullyBooked] = useState(remembered.hideFullyBooked);
-  const [recency, setRecency] = useState<Recency>(remembered.recency);
   const [sort, setSort] = useState<SortKey>(remembered.sort);
-  const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(() => new Set(remembered.hiddenTypes));
+  const [panelOpen, setPanelOpen] = useState(remembered.panelOpen);
+  const [filters, setFilters] = useState<FilterState>(remembered.filters);
+  const unit = useAreaUnit();
   const [view, setView] = useState<View | null>(null);
   const debouncedView = useDebounced(view, 300);
   const scope = scopeFor(mode, q);
@@ -50,8 +52,8 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const [pages, setPages] = useState({ scope: "", count: 1 });
 
   useEffect(() => {
-    saveFilters({ collapsed, hideFullyBooked, recency, sort, hiddenTypes: [...hiddenTypes] });
-  }, [collapsed, hideFullyBooked, recency, sort, hiddenTypes]);
+    savePreferences({ collapsed, sort, panelOpen, filters });
+  }, [collapsed, sort, panelOpen, filters]);
 
   // Each search, the whole map and the Saved tab keep their own open project.
   useEffect(() => setSelectedId(readSlot(scope).selectedId ?? null), [scope]);
@@ -64,9 +66,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
 
   const scoped = {
     ...(browsing ? { bbox: debouncedView?.bbox } : { query: q }),
-    hiddenTypes: [...hiddenTypes].sort(),
-    hideFullyBooked,
-    recentOnly: recency === "recent",
+    criteria: toCriteria(filters, unit),
   };
   const search = useQuery({
     // A search is not tied to the viewport, but its groups still depend on the zoom.
@@ -111,7 +111,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const results = savedMode ? savedResults.slice(0, savedShown) : listItems;
   const matching = savedMode ? savedResults.length : (data?.counts.matching ?? 0);
   const markers = savedMode ? savedResults : (data?.markers ?? []);
-  const counts = new Map(Object.entries(data?.counts.byType ?? {}));
+  const typeCounts = new Map(Object.entries(data?.counts.byType ?? {}));
 
   const select = (p: MapPick) => {
     setSelectedId(p.id);
@@ -123,12 +123,6 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
     picked?.id === selectedId ? picked : ([...markers, ...listItems].find((p) => p.id === selectedId) ?? null);
   const located = savedMode ? savedResults.filter(hasLocation) : [];
   const fitArea = savedMode ? (located.length ? boundsOf(located) : null) : (data?.bounds ?? null);
-
-  const showAllFilters = () => {
-    setHideFullyBooked(false);
-    setRecency("all");
-    setHiddenTypes(new Set());
-  };
 
   const closePreview = () => {
     setSelectedId(null);
@@ -146,13 +140,6 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
     if (!savedMode && !browsing) router.push("/map");
   };
 
-  const toggleType = (t: string) =>
-    setHiddenTypes((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(t)) next.add(t);
-      return next;
-    });
-
   return (
     <div className="flex h-full w-full">
       <PropertySidebar
@@ -167,12 +154,13 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
         onQuerySubmit={submit}
         onQueryClear={clear}
         sort={sort}
-        recency={recency}
-        onRecencyChange={setRecency}
-        recentCount={data?.counts.recent ?? 0}
-        hideFullyBooked={hideFullyBooked}
-        onHideFullyBookedChange={setHideFullyBooked}
-        fullyBookedCount={data?.counts.fullyBooked ?? 0}
+        filters={filters}
+        onFiltersChange={setFilters}
+        onClearFilters={() => setFilters(EMPTY_FILTERS)}
+        activeFilters={activeFilterCount(filters, unit)}
+        panelOpen={panelOpen}
+        onPanelOpenChange={setPanelOpen}
+        typeCounts={typeCounts}
         inventory={inventory}
         onSortChange={setSort}
         results={results}
@@ -185,14 +173,10 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
         }}
         closeMatch={data?.closeMatch ?? false}
         hiddenByFilters={savedMode ? 0 : Math.max(0, (data?.counts.total ?? 0) - matching)}
-        onShowAllFilters={showAllFilters}
         selectedId={selectedId}
         onSelect={select}
         total={savedMode ? savedMarkers.length : (data?.counts.total ?? 0)}
         flaggedCount={savedMode ? savedResults.length - located.length : (data?.counts.unlocated ?? 0)}
-        counts={counts}
-        hiddenTypes={hiddenTypes}
-        onToggleType={toggleType}
         collapsed={collapsed}
       />
       <div className="relative isolate min-w-0 flex-1">

@@ -1,5 +1,8 @@
-import { redirect } from "next/navigation";
+import HomeListLoader from "@/components/properties/home-list-loader";
 
-export default function Home() {
-  redirect("/map");
+export const metadata = { title: "Find a property · niveshghar" };
+
+export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const { q } = await searchParams;
+  return <HomeListLoader q={typeof q === "string" ? q.trim().slice(0, 100) : ""} />;
 }

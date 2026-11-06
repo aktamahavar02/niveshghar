@@ -1,4 +1,18 @@
+import type { ProjectDetail } from "@niveshghar/api/rera/types";
+
 export type { ProjectDetail, Quarter } from "@niveshghar/api/rera/types";
+
+/** How the promoter stands on RERA filings. `due` leaves out quarters not yet due or not required. */
+export function filingSummary(d: ProjectDetail) {
+  const q = d.quarters;
+  const dueNow = q.filter((x) => x.status !== "skipped" && x.status !== "upcoming").length;
+  return {
+    filed: q.filter((x) => x.status === "submitted").length,
+    overdue: q.filter((x) => x.status === "overdue").length,
+    due: dueNow || q.length,
+    annual: d.annual.filter((x) => x.status === "SUBMITTED").length,
+  };
+}
 
 /** Parses ISO (YYYY-MM-DD, with optional time) or dd-MM-yyyy strings; null when unparseable. */
 export function toDate(s: string | null | undefined): Date | null {

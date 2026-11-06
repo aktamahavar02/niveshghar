@@ -14,7 +14,7 @@ import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { trpc } from "@/utils/trpc";
 
@@ -46,6 +46,19 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
   const sold = soldPercent(inv);
   const unit = useAreaUnit();
   const perArea = p ? pricePerArea(p, unit) : null;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Escape in a search box or an open dropdown belongs to that control.
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [role=listbox], [role=combobox], [role=menu]")) return;
+      if (document.querySelector("[role=listbox], [role=menu]")) return;
+      onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const close = (
     <CardAction>

@@ -1,0 +1,20 @@
+import CompareProjects from "@/components/properties/compare-projects";
+import { MAX_COMPARED } from "@/components/properties/constants";
+
+export const metadata = { title: "Compare · niveshghar" };
+
+/** Project ids from the URL, so a comparison can be shared. Anything malformed is ignored. */
+function parseIds(raw: string | string[] | undefined): number[] {
+  if (typeof raw !== "string") return [];
+  const ids = raw
+    .split(",")
+    .filter((s) => /^[1-9]\d{0,9}$/.test(s))
+    .map(Number)
+    .filter((n) => n <= 2147483647);
+  return [...new Set(ids)].slice(0, MAX_COMPARED);
+}
+
+export default async function ComparePage({ searchParams }: { searchParams: Promise<{ ids?: string | string[] }> }) {
+  const { ids } = await searchParams;
+  return <CompareProjects ids={parseIds(ids)} />;
+}

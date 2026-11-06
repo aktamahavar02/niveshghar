@@ -542,7 +542,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         className="self-start"
         // Opened directly (a shared link) there is nothing to go back to.
         onClick={() =>
-          window.history.length > 1 ? router.back() : router.push("/map")
+          window.history.length > 1 ? router.back() : router.push("/")
         }
       >
         <ArrowLeftIcon data-icon="inline-start" />

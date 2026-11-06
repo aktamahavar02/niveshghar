@@ -23,9 +23,16 @@ const searchInput = z.object({
   bbox: z.object({ south: z.number(), north: z.number(), west: z.number(), east: z.number() }).optional(),
   query: z.string().max(100).optional(),
   zoom: z.number(),
-  hiddenTypes: z.array(z.string()).max(10),
-  hideFullyBooked: z.boolean(),
-  recentOnly: z.boolean(),
+  criteria: z.object({
+    types: z.array(z.string()).max(10),
+    budgetMin: z.number().positive().nullable(),
+    budgetMax: z.number().positive().nullable(),
+    sizeMinM2: z.number().positive().nullable(),
+    sizeMaxM2: z.number().positive().nullable(),
+    possessionByYear: z.number().int().min(2000).max(2100).nullable(),
+    hideFullyBooked: z.boolean(),
+    recentOnly: z.boolean(),
+  }),
 });
 
 const listInput = searchInput.omit({ zoom: true }).extend({

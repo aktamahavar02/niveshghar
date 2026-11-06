@@ -84,7 +84,7 @@ export default function UserMenu({ collapsed }: { collapsed: boolean }) {
                   onSuccess: () => {
                     // Saved projects and details are cached per browser, not per user.
                     queryClient.resetQueries();
-                    router.push("/map");
+                    router.push("/");
                   },
                 },
               });

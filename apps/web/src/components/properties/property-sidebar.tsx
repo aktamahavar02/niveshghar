@@ -1,7 +1,6 @@
 "use client";
 import { Badge } from "@niveshghar/ui/components/badge";
 import { Button } from "@niveshghar/ui/components/button";
-import { Checkbox } from "@niveshghar/ui/components/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@niveshghar/ui/components/empty";
 import {
   InputGroup,
@@ -9,41 +8,18 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@niveshghar/ui/components/input-group";
-import { Label } from "@niveshghar/ui/components/label";
-import { RadioGroup, RadioGroupItem } from "@niveshghar/ui/components/radio-group";
 import { ScrollArea } from "@niveshghar/ui/components/scroll-area";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@niveshghar/ui/components/select";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
-import { MapPinIcon, MapPinOffIcon, SearchIcon, XIcon } from "lucide-react";
+import { GitCompareIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 
-import {
-  colorFor,
-  colorForKey,
-  hasLocation,
-  type InventoryMap,
-  inrCompact,
-  PAGE_SIZE,
-  pricePerArea,
-  type Recency,
-  type SortKey,
-  soldPercent,
-  AREA_UNIT_INFO,
-  sortOptions,
-  startingCost,
-  TYPE_ORDER,
-} from "./constants";
+import { type InventoryMap, PAGE_SIZE, type SortKey } from "./constants";
 import { LoginPrompt } from "./detail-tabs";
-import SaveButton from "./save-button";
-import TypeDot from "./type-dot";
+import type { FilterState } from "./filters";
+import ProjectRow from "./project-row";
+import PropertyFilters from "./property-filters";
+import SortSelect from "./sort-select";
 import { useAreaUnit } from "./use-area-unit";
 import type { Property } from "./types";
 
@@ -62,12 +38,14 @@ type Props = {
   onQueryChange: (q: string) => void;
   sort: SortKey;
   onSortChange: (s: SortKey) => void;
-  recency: Recency;
-  onRecencyChange: (r: Recency) => void;
-  recentCount: number;
-  hideFullyBooked: boolean;
-  onHideFullyBookedChange: (v: boolean) => void;
-  fullyBookedCount: number;
+  filters: FilterState;
+  onFiltersChange: (next: FilterState) => void;
+  onClearFilters: () => void;
+  /** How many filters are on. */
+  activeFilters: number;
+  panelOpen: boolean;
+  onPanelOpenChange: (open: boolean) => void;
+  typeCounts: Map<string, number>;
   collapsed: boolean;
   inventory: InventoryMap;
   /** The projects loaded so far, in order. */
@@ -82,26 +60,21 @@ type Props = {
   closeMatch: boolean;
   /** Matches the filters hide. */
   hiddenByFilters: number;
-  onShowAllFilters: () => void;
   selectedId: number | null;
   onSelect: (p: Property) => void;
   total: number;
   flaggedCount: number;
-  counts: Map<string, number>;
-  hiddenTypes: Set<string>;
-  onToggleType: (type: string) => void;
   /** Empty for `saved`, where the box filters as you type. */
   onQuerySubmit: () => void;
   onQueryClear: () => void;
 };
 
 export default function PropertySidebar(props: Props) {
-  const { loading, error, query, results, matching, total, flaggedCount, counts, hiddenTypes } = props;
+  const { loading, error, query, results, matching, total, flaggedCount } = props;
   const left = Math.max(0, matching - results.length);
   const savedMode = props.mode === "saved";
   const unit = useAreaUnit();
   const searching = props.searchTerm.length > 0;
-  const sortChoices = sortOptions(unit, searching);
 
   return (
     <aside
@@ -136,75 +109,45 @@ export default function PropertySidebar(props: Props) {
               </InputGroup>
             </form>
 
-            {!savedMode && (
-              <>
-            <div className="flex flex-wrap gap-1.5">
-              {TYPE_ORDER.filter((t) => counts.has(t)).map((t) => {
-                const off = hiddenTypes.has(t);
-                return (
-                  <Button
-                    key={t}
-                    variant={off ? "ghost" : "outline"}
-                    size="xs"
-                    aria-pressed={!off}
-                    onClick={() => props.onToggleType(t)}
-                    className={off ? "text-muted-foreground line-through" : undefined}
-                  >
-                    <TypeDot color={colorForKey(t)} />
-                    {t}
-                    <span className="text-muted-foreground">{counts.get(t)}</span>
-                  </Button>
-                );
-              })}
+            <div className="flex items-center gap-2">
+              {!savedMode && (
+                <Button
+                  variant="outline"
+                  aria-expanded={props.panelOpen}
+                  onClick={() => props.onPanelOpenChange(!props.panelOpen)}
+                >
+                  <SlidersHorizontalIcon data-icon="inline-start" />
+                  Filters
+                  {props.activeFilters > 0 && <Badge>{props.activeFilters}</Badge>}
+                </Button>
+              )}
+              <div className="min-w-0 flex-1">
+                <SortSelect value={props.sort} searching={searching} onChange={props.onSortChange} />
+              </div>
             </div>
 
-            <Label className="flex items-center gap-2 text-sm font-normal">
-              <Checkbox
-                checked={props.hideFullyBooked}
-                onCheckedChange={(v) => props.onHideFullyBookedChange(v === true)}
-              />
-              Hide fully booked projects
-              <span className="text-muted-foreground">{props.fullyBookedCount}</span>
-            </Label>
-
-            <RadioGroup
-              value={props.recency}
-              onValueChange={(v) => props.onRecencyChange(v as Recency)}
-              aria-label="Data freshness"
-              className="gap-2"
-            >
-              <Label className="flex items-center gap-2 text-sm font-normal">
-                <RadioGroupItem value="all" />
-                All projects
-              </Label>
-              <Label className="flex items-center gap-2 text-sm font-normal">
-                <RadioGroupItem value="recent" />
-                Only up to date (updated on RERA in 2025–2026)
-                <span className="text-muted-foreground">{props.recentCount}</span>
-              </Label>
-            </RadioGroup>
-
-              </>
+            {savedMode && total >= 2 && (
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={<Link href="/compare" />}
+              >
+                <GitCompareIcon data-icon="inline-start" />
+                Compare saved projects
+              </Button>
             )}
 
-            <Select
-              value={props.sort}
-              onValueChange={(v) => props.onSortChange(v as SortKey)}
-              items={sortChoices}
-            >
-              <SelectTrigger className="w-full" aria-label="Sort projects">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {sortChoices.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            {!savedMode && props.panelOpen && (
+              <PropertyFilters
+                filters={props.filters}
+                unit={unit}
+                typeCounts={props.typeCounts}
+                active={props.activeFilters}
+                onChange={props.onFiltersChange}
+                onClear={props.onClearFilters}
+              />
+            )}
 
             <p className="text-xs text-muted-foreground">
               {error
@@ -223,8 +166,8 @@ export default function PropertySidebar(props: Props) {
             {!savedMode && !loading && !error && props.hiddenByFilters > 0 && (
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                 {props.hiddenByFilters} hidden by filters
-                <Button variant="link" size="xs" className="h-auto p-0" onClick={props.onShowAllFilters}>
-                  Show all
+                <Button variant="link" size="xs" className="h-auto p-0" onClick={props.onClearFilters}>
+                  Clear filters
                 </Button>
               </p>
             )}
@@ -263,7 +206,7 @@ export default function PropertySidebar(props: Props) {
                         : searching && total === 0
                           ? "Try fewer words, a locality name, a promoter name or a RERA number."
                           : total > 0
-                            ? "Every match is hidden by the filters. Use Show all above."
+                            ? "Every match is hidden by the filters. Use Clear filters above."
                             : "Nothing here yet. Move the map or search for a place."}
                   </EmptyDescription>
                 </EmptyHeader>
@@ -271,52 +214,13 @@ export default function PropertySidebar(props: Props) {
             ) : (
               <ul className="flex flex-col">
                 {results.map((p) => (
-                  <li key={p.id} className="relative">
-                    <SaveButton projectId={p.id} className="absolute top-1.5 right-1.5 z-10" />
-                    <Link
-                      href={`/projects/${p.id}`}
-                      aria-current={p.id === props.selectedId ? "true" : undefined}
-                      // Opens the preview. A link still, so a new tab goes straight to the full page.
-                      onClick={(e) => {
-                        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-                        e.preventDefault();
-                        props.onSelect(p);
-                      }}
-                      className="flex w-full flex-col gap-1 border-b py-2.5 pr-10 pl-3 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none aria-[current]:bg-muted"
-                    >
-                      <span className="flex items-center gap-2">
-                        <TypeDot color={colorFor(p.projectType)} />
-                        <span className="truncate text-sm font-medium">{p.name}</span>
-                      </span>
-                      <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-                        {hasLocation(p) ? (
-                          <MapPinIcon className="size-3 shrink-0" />
-                        ) : (
-                          <MapPinOffIcon className="size-3 shrink-0" aria-hidden />
-                        )}
-                        <span className="truncate">{p.address ?? "No address"}</span>
-                        {!hasLocation(p) && <span className="shrink-0">· not on map</span>}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <Badge variant="secondary" className="font-semibold text-primary">
-                          {startingCost(p) == null
-                            ? "Price n/a"
-                            : p.costRange[0] === p.costRange[1]
-                              ? inrCompact(p.costRange[0])
-                              : `${inrCompact(startingCost(p))} – ${inrCompact(Math.max(...p.costRange.map((c) => c ?? 0)))}`}
-                        </Badge>
-                        {soldPercent(props.inventory[p.id]) != null && (
-                          <Badge variant="outline">{soldPercent(props.inventory[p.id])}% sold</Badge>
-                        )}
-                        {pricePerArea(p, unit) != null && (
-                          <Badge variant="outline">
-                            ₹{pricePerArea(p, unit)!.toLocaleString("en-IN")}/{AREA_UNIT_INFO[unit].short}
-                          </Badge>
-                        )}
-                        <span className="truncate text-xs text-muted-foreground">{p.promoter ?? "—"}</span>
-                      </span>
-                    </Link>
-                  </li>
+                  <ProjectRow
+                    key={p.id}
+                    p={p}
+                    inventory={props.inventory[p.id]}
+                    current={p.id === props.selectedId}
+                    onSelect={props.onSelect}
+                  />
                 ))}
                 {left > 0 && (
                   <li className="p-3">

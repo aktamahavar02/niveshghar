@@ -10,6 +10,7 @@ import type {
   ListSort,
   MapCluster,
   MapProject,
+  ProjectCriteria,
   Professional,
   ProjectListPage,
   Property,
@@ -21,7 +22,7 @@ import type {
   SearchInput,
   SearchResult,
 } from "./types";
-import { KNOWN_TYPES, OTHER_TYPE, RECENT_FROM } from "./types";
+import { KNOWN_TYPES, MAX_RATE_PER_SQM, MIN_RATE_PER_SQM, OTHER_TYPE, RECENT_FROM } from "./types";
 
 type DbOrTx = typeof db;
 
@@ -398,21 +399,23 @@ const LATEST_INVENTORY = sql`
     limit 1
   ) i on true`;
 
-type Filters = Pick<SearchInput, "hiddenTypes" | "hideFullyBooked" | "recentOnly">;
-
 /** The sidebar's filters, for use where `p` and `i` (LATEST_INVENTORY) are in the query. */
-function filterWhere(f: Filters): SQL {
+function filterWhere(c: ProjectCriteria): SQL {
   const parts: SQL[] = [sql`true`];
-  if (f.hiddenTypes.length) {
-    parts.push(sql`${TYPE_KEY} not in (${sql.join(f.hiddenTypes.map((t) => sql`${t}`), sql`, `)})`);
-  }
-  if (f.hideFullyBooked) parts.push(sql`not coalesce(${FULLY_BOOKED}, false)`);
-  if (f.recentOnly) parts.push(sql`coalesce(${IS_RECENT}, false)`);
+  if (c.types.length) parts.push(sql`${TYPE_KEY} in (${sql.join(c.types.map((t) => sql`${t}`), sql`, `)})`);
+  // A project with no usable value cannot be said to match, so it drops out while the filter is on.
+  if (c.budgetMin != null) parts.push(sql`p.cost_high >= ${c.budgetMin}`);
+  if (c.budgetMax != null) parts.push(sql`p.cost_low <= ${c.budgetMax}`);
+  if (c.sizeMinM2 != null) parts.push(sql`p.area_high_m2 >= ${c.sizeMinM2}`);
+  if (c.sizeMaxM2 != null) parts.push(sql`p.area_low_m2 <= ${c.sizeMaxM2}`);
+  if (c.possessionByYear != null) parts.push(sql`p.possession_year <= ${c.possessionByYear}`);
+  if (c.hideFullyBooked) parts.push(sql`not coalesce(${FULLY_BOOKED}, false)`);
+  if (c.recentOnly) parts.push(sql`coalesce(${IS_RECENT}, false)`);
   return sql.join(parts, sql` and `);
 }
 
 /** Above this many projects in scope, the map gets grouped counts instead of one dot each. */
-const MAX_MARKERS = 500;
+const MAX_MARKERS = 250;
 /** From here in, a viewport is small enough to always show the projects themselves. */
 const ALWAYS_MARKERS_ZOOM = 15;
 /** Width of a group on screen, in pixels. */
@@ -421,12 +424,10 @@ const CLUSTER_PX = 80;
 /** Counts for the sidebar, and what the map needs: real projects when there are few enough, else groups. */
 export async function readMapData(input: SearchInput): Promise<Omit<SearchResult, "flagged">> {
   const scope = await resolveScope(input);
-  const filtered = filterWhere(input);
+  const filtered = filterWhere(input.criteria);
   const counted = await db.execute(sql`
     select ${TYPE_KEY} as type_key,
            count(*)::int as total,
-           count(*) filter (where ${FULLY_BOOKED})::int as fully_booked,
-           count(*) filter (where ${IS_RECENT})::int as recent,
            count(*) filter (where ${filtered})::int as matching,
            count(*) filter (where ${filtered} and ${LOCATED})::int as located,
            min(p.lat) filter (where ${filtered} and ${LOCATED}) as south,
@@ -435,18 +436,16 @@ export async function readMapData(input: SearchInput): Promise<Omit<SearchResult
            max(p.lng) filter (where ${filtered} and ${LOCATED}) as east
     from project p
     ${LATEST_INVENTORY}
-    where ${scope.where}${input.query?.trim() ? sql`` : sql` and ${LOCATED}`}
+    where ${scope.where}${input.bbox && !input.query?.trim() ? sql` and ${LOCATED}` : sql``}
     group by 1
   `);
 
-  const counts: SearchResult["counts"] = { total: 0, matching: 0, unlocated: 0, byType: {}, fullyBooked: 0, recent: 0 };
+  const counts: SearchResult["counts"] = { total: 0, matching: 0, unlocated: 0, byType: {} };
   let located = 0;
   const box: Bounds = { south: 90, north: -90, west: 180, east: -180 };
   for (const r of counted.rows as Record<string, any>[]) {
     counts.total += r.total;
     counts.matching += r.matching;
-    counts.fullyBooked += r.fully_booked;
-    counts.recent += r.recent;
     counts.byType[r.type_key] = r.total;
     located += r.located;
     if (r.south != null) {
@@ -533,33 +532,32 @@ export const LIST_PAGE_SIZE = 50;
 /** ORDER BY for the sidebar. Projects without the sort value always go last. */
 function listOrder(sort: ListSort, rank: SQL | null): SQL {
   const dir = sort.endsWith("asc") ? sql`asc` : sql`desc`;
-  const positive = (col: SQL) => sql`(case when ${col} > 0 then ${col} end)`;
+  const rate = sql`((p.cost_low + p.cost_high) / (p.area_low_m2 + p.area_high_m2))`;
   switch (sort) {
     case "relevance":
       return rank ? sql`${rank} desc, p.id` : sql`p.id`;
     case "cost-asc":
     case "cost-desc":
-      return sql`least(${positive(sql`p.unit_cost_min`)}, ${positive(sql`p.unit_cost_max`)}) ${dir} nulls last, p.id`;
+      return sql`p.cost_low ${dir} nulls last, p.id`;
     case "ppsf-asc":
     case "ppsf-desc":
-      return sql`(case when p.unit_cost_min > 0 and p.unit_cost_max > 0 and p.unit_area_min_m2 > 0 and p.unit_area_max_m2 > 0
-        then (p.unit_cost_min + p.unit_cost_max) / (p.unit_area_min_m2 + p.unit_area_max_m2) end) ${dir} nulls last, p.id`;
+      return sql`(case when ${rate} between ${MIN_RATE_PER_SQM} and ${MAX_RATE_PER_SQM} then ${rate} end) ${dir} nulls last, p.id`;
     case "sold-asc":
     case "sold-desc":
       return sql`(case when i.total > 0 then i.booked::numeric / i.total end) ${dir} nulls last, p.id`;
   }
 }
 
-/** One page of the sidebar. A text search also finds projects with no map location; the viewport never does. */
+/** One page of a project list. Only a map viewport leaves out projects with no map location. */
 export async function readProjectList(
-  input: Pick<SearchInput, "bbox" | "query"> & Filters & { sort: ListSort; offset: number },
+  input: Pick<SearchInput, "bbox" | "query" | "criteria"> & { sort: ListSort; offset: number },
 ): Promise<ProjectListPage> {
   const scope = await resolveScope(input);
   const rows = await projectRows(
-    sql`${scope.where} and ${filterWhere(input)}`,
+    sql`${scope.where} and ${filterWhere(input.criteria)}`,
     listOrder(input.sort, scope.rank),
     sql``,
-    !input.query?.trim(),
+    !!input.bbox && !input.query?.trim(),
     { limit: LIST_PAGE_SIZE + 1, offset: input.offset },
   );
   const page = rows.slice(0, LIST_PAGE_SIZE);
@@ -585,7 +583,7 @@ async function projectRows(
 ) {
   const res = await db.execute(sql`
     select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng, p.bad_coordinates,
-           p.unit_area_min_m2, p.unit_area_max_m2, p.unit_cost_min, p.unit_cost_max,
+           p.area_low_m2, p.area_high_m2, p.cost_low, p.cost_high,
            i.total, i.booked, i.unbooked, i.as_of
     from project p
     ${join}
@@ -610,11 +608,11 @@ async function projectRows(
       address: (r.address as string) ?? null,
       lat: r.lat == null || r.bad_coordinates ? null : Number(r.lat),
       lng: r.lng == null || r.bad_coordinates ? null : Number(r.lng),
-      areaRange: [n(r.unit_area_min_m2), n(r.unit_area_max_m2)] as [
+      areaRange: [n(r.area_low_m2), n(r.area_high_m2)] as [
         number | null,
         number | null,
       ],
-      costRange: [n(r.unit_cost_min), n(r.unit_cost_max)] as [
+      costRange: [n(r.cost_low), n(r.cost_high)] as [
         number | null,
         number | null,
       ],
@@ -762,8 +760,8 @@ export async function readBasic(
       address: p.address,
       lat: p.badCoordinates ? null : p.lat,
       lng: p.badCoordinates ? null : p.lng,
-      areaRange: [p.unitAreaMinM2, p.unitAreaMaxM2],
-      costRange: [p.unitCostMin, p.unitCostMax],
+      areaRange: [p.areaLowM2, p.areaHighM2],
+      costRange: [p.costLow, p.costHigh],
     },
     polygon: p.polygon ?? [],
     badCoordinates: p.badCoordinates,

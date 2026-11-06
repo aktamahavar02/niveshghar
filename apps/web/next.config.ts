@@ -4,8 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   typedRoutes: true,
   reactCompiler: true,
-  // The default bottom-left spot covers the login button in the sidebar. Dev only.
-  devIndicators: { position: "top-right" },
+  // Bottom-left covers the sidebar's login button, and top-right the map preview's close button. Dev only.
+  devIndicators: { position: "top-left" },
 };
 
 export default nextConfig;
