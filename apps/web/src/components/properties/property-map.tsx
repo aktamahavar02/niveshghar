@@ -1,84 +1,64 @@
 "use client";
-import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
 
-import L from "leaflet";
-import { Fragment, useEffect, useRef, useState } from "react";
-import {
-  CircleMarker,
-  MapContainer,
-  Marker,
-  Polygon,
-  TileLayer,
-  useMap,
-  ZoomControl,
-  useMapEvents,
-} from "react-leaflet";
+import { contains, distanceKm, fitView, shiftedCenter } from "@/components/map/geo";
+import MapCanvas from "@/components/map/map-canvas";
+import type { Bounds, LatLng, MapCamera, MapMarker, SettledView } from "@/components/map/types";
 
 import { colorFor, hasLocation, type InventoryMap, inrCompact, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import type { MapView } from "./map-state";
 import type { Place } from "./place-search";
 import { useAreaUnit } from "./use-area-unit";
-import type { Property } from "./types";
+import type { MapCluster, Property } from "./types";
 
-const AHMEDABAD: [number, number] = [23.0225, 72.5714];
+const AHMEDABAD: LatLng = { lat: 23.0225, lng: 72.5714 };
 const DEFAULT_ZOOM = 14;
 const PIN_ZOOM = 15;
 const MAX_PINS = 300;
+const RING_COLOR = "#111827";
+const CLUSTER_COLOR = "#1f2937";
+const CLUSTER_PREFIX = "cluster:";
 
-const pinIcons = new Map<string, L.DivIcon>();
-function pinIcon(color: string) {
-  let icon = pinIcons.get(color);
-  if (!icon) {
-    icon = L.divIcon({
-      className: "",
-      iconSize: [26, 34],
-      iconAnchor: [13, 34],
-      html: `<svg width="26" height="34" viewBox="0 0 26 34" xmlns="http://www.w3.org/2000/svg"><path d="M13 1C6.4 1 1 6.3 1 12.8 1 21.5 13 33 13 33s12-11.5 12-20.2C25 6.3 19.6 1 13 1z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="13" cy="13" r="4.5" fill="#fff"/></svg>`,
-    });
-    pinIcons.set(color, icon);
-  }
-  return icon;
-}
+const flightSeconds = (km: number) => Math.min(5, 1.9 + Math.log10(1 + km) * 1.2);
+const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Once per `fitKey`, go back to where the user left this view. With nothing remembered, frame the
  * projects when they arrive. Either way, then leave the map to the user.
  */
 function FitOnce({
+  camera,
   fitKey,
-  properties,
+  area,
   restored,
   savedView,
 }: {
+  camera: MapCamera | null;
   fitKey: string;
-  properties: Property[];
+  area: Bounds | null;
   /** The map already opened at the remembered position. */
   restored: boolean;
   savedView: () => MapView | undefined;
 }) {
-  const map = useMap();
   const framed = useRef<string | null>(restored ? fitKey : null);
   // Read once per key: a pan while results load must not count as a remembered position.
   const checked = useRef<string | null>(restored ? fitKey : null);
   useEffect(() => {
-    if (framed.current === fitKey) return;
+    if (!camera || framed.current === fitKey) return;
     if (checked.current !== fitKey) {
       checked.current = fitKey;
       const saved = savedView();
       if (saved) {
         framed.current = fitKey;
-        map.setView([saved.lat, saved.lng], saved.zoom, { animate: false });
+        camera.setView({ lat: saved.lat, lng: saved.lng }, saved.zoom);
         return;
       }
     }
-    const located = properties.filter(hasLocation);
-    if (located.length === 0) return;
+    if (!area) return;
     framed.current = fitKey;
-    map.fitBounds(L.latLngBounds(located.map((p) => [p.lat, p.lng] as [number, number])), {
-      padding: [48, 48],
-      maxZoom: 16,
-    });
-  }, [map, fitKey, properties, savedView]);
+    const { center, zoom } = fitView(area, camera.getSize(), 48, 16);
+    camera.setView(center, zoom);
+  }, [camera, fitKey, area, savedView]);
   return null;
 }
 
@@ -93,73 +73,36 @@ const PREVIEW_WIDTH = 344;
  * card does not cover. Restoring a saved selection never moves the map (`focus` stays null then). Picking
  * another project mid-flight starts a new flight from where the camera is.
  */
-function GlideToFocus({ focus }: { focus: { lat: number; lng: number } | null }) {
-  const map = useMap();
+function GlideToFocus({ camera, focus }: { camera: MapCamera | null; focus: LatLng | null }) {
   useEffect(() => {
-    if (!focus) return;
-    const target = L.latLng(focus.lat, focus.lng);
-    const zoom = Math.min(map.getMaxZoom(), Math.max(map.getZoom(), FOCUS_ZOOM));
+    if (!camera || !focus) return;
+    const view = camera.getView();
+    const zoom = Math.min(camera.getMaxZoom(), Math.max(view.zoom, FOCUS_ZOOM));
     // Shift the centre so the project sits in the middle of the uncovered area, if the map is wide enough.
-    const shift = map.getSize().x > 760 ? PREVIEW_WIDTH / 2 : 0;
-    const center = map.unproject(map.project(target, zoom).add([shift, 0]), zoom);
+    const shift = camera.getSize().width > 760 ? PREVIEW_WIDTH / 2 : 0;
+    const center = shiftedCenter(focus, zoom, shift);
 
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      map.setView(center, zoom, { animate: false });
+    if (prefersReducedMotion()) {
+      camera.setView(center, zoom);
       return;
     }
     // Slow enough to track: a hop across the neighbourhood takes about 2s, a trip across the state up to 5s.
-    const km = map.distance(map.getCenter(), target) / 1000;
-    map.flyTo(center, zoom, { duration: Math.min(5, 1.9 + Math.log10(1 + km) * 1.2) });
-  }, [map, focus]);
+    camera.flyTo(center, zoom, flightSeconds(distanceKm(view.center, focus)));
+  }, [camera, focus]);
   return null;
 }
 
 /** Fly to a place from the map's place search, framing all of it: a suburb stays wider than one building. */
-function FlyToPlace({ place }: { place: Place | null }) {
-  const map = useMap();
+function FlyToPlace({ camera, place }: { camera: MapCamera | null; place: Place | null }) {
   useEffect(() => {
-    if (!place) return;
-    const { south, west, north, east } = place.bounds;
-    const bounds = L.latLngBounds([south, west], [north, east]);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      map.fitBounds(bounds, { maxZoom: FOCUS_ZOOM, animate: false });
+    if (!camera || !place) return;
+    const { center, zoom } = fitView(place.bounds, camera.getSize(), 0, FOCUS_ZOOM);
+    if (prefersReducedMotion()) {
+      camera.setView(center, zoom);
       return;
     }
-    const km = map.distance(map.getCenter(), [place.lat, place.lng]) / 1000;
-    map.flyToBounds(bounds, { maxZoom: FOCUS_ZOOM, duration: Math.min(5, 1.9 + Math.log10(1 + km) * 1.2) });
-  }, [map, place]);
-  return null;
-}
-
-// Leaflet only reacts to window resizes, so tell it when the sidebar changes the container size.
-function ResizeWatcher() {
-  const map = useMap();
-  useEffect(() => {
-    const el = map.getContainer();
-    const ro = new ResizeObserver(() => map.invalidateSize());
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [map]);
-  return null;
-}
-
-function ViewTracker({
-  onChange,
-  onMoved,
-}: {
-  onChange: (zoom: number, bounds: L.LatLngBounds) => void;
-  /** Real moves only, not the first report on mount, which is just the starting position. */
-  onMoved: (v: MapView) => void;
-}) {
-  const map = useMapEvents({
-    moveend: () => {
-      onChange(map.getZoom(), map.getBounds());
-      const c = map.getCenter();
-      onMoved({ lat: c.lat, lng: c.lng, zoom: map.getZoom() });
-    },
-    zoomend: () => onChange(map.getZoom(), map.getBounds()),
-  });
-  useEffect(() => onChange(map.getZoom(), map.getBounds()), [map, onChange]);
+    camera.flyTo(center, zoom, flightSeconds(distanceKm(camera.getView().center, place)));
+  }, [camera, place]);
   return null;
 }
 
@@ -167,25 +110,31 @@ type Hover = { p: Property; x: number; y: number };
 
 type Props = {
   properties: Property[];
+  /** Grouped counts, shown when there are too many projects to draw one by one. */
+  clusters: MapCluster[];
   /** Outlines, sent by the server only when there are few enough. */
   polygons: Record<string, [number, number][]>;
-  /** Frame these when they arrive. Empty while the results for a new `fitKey` are still loading. */
+  /** Frame this area when it arrives. Null while the results for a new `fitKey` are still loading. */
   fitKey: string;
-  fitTo: Property[];
+  fitTo: Bounds | null;
   /** The position remembered for the current `fitKey`. */
   savedView: () => MapView | undefined;
   inventory: InventoryMap;
-  selected: Property | null;
-  focus: { lat: number; lng: number } | null;
+  selected: MapPick | null;
+  focus: LatLng | null;
   /** Picked in the map's place search. */
   place: Place | null;
-  onViewChange: (v: { zoom: number; bbox: { south: number; north: number; west: number; east: number } }) => void;
+  onViewChange: (v: { zoom: number; bbox: Bounds }) => void;
   onMoved: (v: MapView) => void;
-  onSelect: (p: Property) => void;
+  onSelect: (p: MapPick) => void;
 };
+
+/** The part of a project the map needs to mark and fly to it. */
+export type MapPick = { id: number; lat: number | null; lng: number | null };
 
 export default function PropertyMap({
   properties,
+  clusters,
   polygons,
   fitKey,
   fitTo,
@@ -200,110 +149,95 @@ export default function PropertyMap({
 }: Props) {
   const [start] = useState(savedView);
   const unit = useAreaUnit();
+  const [camera, setCamera] = useState<MapCamera | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
-  const [view, setView] = useState<{ zoom: number; bounds: L.LatLngBounds | null }>({
+  const [view, setView] = useState<{ zoom: number; bounds: Bounds | null }>({
     zoom: start?.zoom ?? DEFAULT_ZOOM,
     bounds: null,
   });
 
   const visible = properties.filter(hasLocation);
+  const byId = new Map<string, Property>(visible.map((p) => [String(p.id), p]));
+  const clusterByKey = new Map(clusters.map((c) => [c.key, c]));
+  const singles = new Map(clusters.flatMap((c) => (c.projectId != null ? [[String(c.projectId), c] as const] : [])));
   const pins =
     view.zoom >= PIN_ZOOM && view.bounds
-      ? visible.filter((p) => view.bounds!.contains([p.lat, p.lng])).slice(0, MAX_PINS)
+      ? visible.filter((p) => contains(view.bounds!, p)).slice(0, MAX_PINS)
       : [];
+
+  const toMarker = (p: Property & LatLng, kind: "dot" | "pin"): MapMarker => ({
+    id: String(p.id),
+    lat: p.lat,
+    lng: p.lng,
+    color: colorFor(p.projectType),
+    kind,
+  });
+  const markers: MapMarker[] =
+    view.zoom < PIN_ZOOM ? visible.map((p) => toMarker(p, "dot")) : pins.map((p) => toMarker(p, "pin"));
+  for (const c of clusters) {
+    markers.push(
+      c.projectId != null
+        ? { id: String(c.projectId), lat: c.lat, lng: c.lng, color: colorFor(c.projectType), kind: "dot" }
+        : { id: `${CLUSTER_PREFIX}${c.key}`, lat: c.lat, lng: c.lng, color: CLUSTER_COLOR, kind: "cluster", count: c.count },
+    );
+  }
+  if (place) markers.push({ id: place.id, lat: place.lat, lng: place.lng, color: RING_COLOR, kind: "place" });
+  if (selected?.lat != null && selected.lng != null) {
+    markers.push({ id: String(selected.id), lat: selected.lat, lng: selected.lng, color: RING_COLOR, kind: "ring" });
+  }
+
+  const outlines = visible.flatMap((p) => {
+    const path = polygons[p.id];
+    return path ? [{ id: String(p.id), path, color: colorFor(p.projectType) }] : [];
+  });
+
+  /** Into the group, framing just the projects it holds. */
+  const openCluster = (c: MapCluster) => {
+    if (!camera) return;
+    const current = camera.getView();
+    const fit = fitView(c.bounds, camera.getSize(), 48, FOCUS_ZOOM);
+    const zoom = Math.max(fit.zoom, current.zoom + 1);
+    if (prefersReducedMotion()) camera.setView(fit.center, zoom);
+    else camera.flyTo(fit.center, zoom, flightSeconds(distanceKm(current.center, fit.center)));
+  };
+
+  const report = ({ zoom, bounds }: SettledView) => {
+    setView({ zoom, bounds });
+    const r = (n: number) => Math.round(n * 1000) / 1000;
+    onViewChange({
+      zoom,
+      bbox: { south: r(bounds.south), north: r(bounds.north), west: r(bounds.west), east: r(bounds.east) },
+    });
+  };
 
   return (
     <div className="relative h-full w-full">
-      <MapContainer
-        center={start ? [start.lat, start.lng] : AHMEDABAD}
-        zoom={start?.zoom ?? DEFAULT_ZOOM}
-        maxZoom={19}
-        preferCanvas
-        zoomControl={false}
-        className="h-full w-full"
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxZoom={19}
-        />
-        <ZoomControl position="bottomright" />
-        <ResizeWatcher />
-        <FitOnce fitKey={fitKey} properties={fitTo} restored={!!start} savedView={savedView} />
-        <GlideToFocus focus={focus} />
-        <FlyToPlace place={place} />
-        <ViewTracker
-          onMoved={onMoved}
-          onChange={(zoom, bounds) => {
-            setView({ zoom, bounds });
-            const r = (n: number) => Math.round(n * 1000) / 1000;
-            onViewChange({
-              zoom,
-              bbox: { south: r(bounds.getSouth()), north: r(bounds.getNorth()), west: r(bounds.getWest()), east: r(bounds.getEast()) },
-            });
-          }}
-        />
-
-        {visible.map((p) => {
-          const color = colorFor(p.projectType);
-          const handlers = {
-            click: () => onSelect(p),
-            mouseover: (e: L.LeafletMouseEvent) => setHover({ p, x: e.containerPoint.x, y: e.containerPoint.y }),
-            mousemove: (e: L.LeafletMouseEvent) => setHover({ p, x: e.containerPoint.x, y: e.containerPoint.y }),
-            mouseout: () => setHover(null),
-          };
-          return (
-            <Fragment key={p.id}>
-              {polygons[p.id] && (
-                <Polygon
-                  positions={polygons[p.id]!}
-                  pathOptions={{ color, weight: 2, fillColor: color, fillOpacity: 0.35 }}
-                  eventHandlers={handlers}
-                />
-              )}
-              {view.zoom < PIN_ZOOM && (
-                <CircleMarker
-                  center={[p.lat, p.lng]}
-                  radius={4}
-                  pathOptions={{ color: "#fff", weight: 1, fillColor: color, fillOpacity: 0.95 }}
-                  eventHandlers={handlers}
-                />
-              )}
-            </Fragment>
-          );
-        })}
-
-        {pins.map((p) => (
-          <Marker
-            key={`pin-${p.id}`}
-            position={[p.lat, p.lng]}
-            icon={pinIcon(colorFor(p.projectType))}
-            eventHandlers={{
-              click: () => onSelect(p),
-              mouseover: (e) => setHover({ p, x: e.containerPoint.x, y: e.containerPoint.y }),
-              mouseout: () => setHover(null),
-            }}
-          />
-        ))}
-
-        {place && (
-          <CircleMarker
-            center={[place.lat, place.lng]}
-            radius={7}
-            interactive={false}
-            pathOptions={{ color: "#111827", weight: 2, fillColor: "#fff", fillOpacity: 1 }}
-          />
-        )}
-
-        {selected && hasLocation(selected) && (
-          <CircleMarker
-            center={[selected.lat, selected.lng]}
-            radius={11}
-            interactive={false}
-            pathOptions={{ color: "#111827", weight: 3, fill: false }}
-          />
-        )}
-      </MapContainer>
+      <MapCanvas
+        start={{ center: start ? { lat: start.lat, lng: start.lng } : AHMEDABAD, zoom: start?.zoom ?? DEFAULT_ZOOM }}
+        markers={markers}
+        outlines={outlines}
+        onReady={setCamera}
+        onViewChange={report}
+        onMoved={({ center, zoom }) => onMoved({ lat: center.lat, lng: center.lng, zoom })}
+        onMarkerClick={(id) => {
+          const cluster = id.startsWith(CLUSTER_PREFIX) ? clusterByKey.get(id.slice(CLUSTER_PREFIX.length)) : undefined;
+          if (cluster) {
+            openCluster(cluster);
+            return;
+          }
+          const single = singles.get(id);
+          const p = byId.get(id);
+          if (p) onSelect(p);
+          else if (single) onSelect({ id: Number(id), lat: single.lat, lng: single.lng });
+        }}
+        onMarkerHover={(id, point) => {
+          const p = id ? byId.get(id) : undefined;
+          setHover(p && point ? { p, x: point.x, y: point.y } : null);
+        }}
+      />
+      <FitOnce camera={camera} fitKey={fitKey} area={fitTo} restored={!!start} savedView={savedView} />
+      <GlideToFocus camera={camera} focus={focus} />
+      <FlyToPlace camera={camera} place={place} />
 
       {hover && (
         <div

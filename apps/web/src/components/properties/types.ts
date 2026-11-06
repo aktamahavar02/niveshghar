@@ -1,1 +1,1 @@
-export type { Inventory, MapProject as Property, ProjectBasic, SearchResult } from "@niveshghar/api/rera/types";
+export type { Inventory, MapCluster, MapProject as Property, ProjectBasic, SearchResult } from "@niveshghar/api/rera/types";

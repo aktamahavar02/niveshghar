@@ -1,0 +1,48 @@
+/**
+ * What the app needs from a map, with no map library's types in it. Everything outside this folder uses only
+ * these, so a provider is swapped by adding one file here.
+ */
+export type LatLng = { lat: number; lng: number };
+export type Bounds = { south: number; north: number; west: number; east: number };
+export type MapSize = { width: number; height: number };
+export type CameraView = { center: LatLng; zoom: number };
+export type SettledView = CameraView & { bounds: Bounds };
+
+export type MapCamera = {
+  getView(): CameraView;
+  getSize(): MapSize;
+  getMaxZoom(): number;
+  /** Jump, with no animation. */
+  setView(center: LatLng, zoom: number): void;
+  /** One continuous move the eye can follow: up and out, across, then down. */
+  flyTo(center: LatLng, zoom: number, durationSeconds: number): void;
+};
+
+export type MapMarker = {
+  id: string;
+  lat: number;
+  lng: number;
+  color: string;
+  /** `ring` and `place` only mark a spot, so they ignore the mouse. */
+  kind: "dot" | "pin" | "ring" | "place" | "cluster";
+  /** The number on a `cluster`. */
+  count?: number;
+};
+
+export type MapOutline = { id: string; path: [number, number][]; color: string };
+
+export type MapCanvasProps = {
+  start: CameraView;
+  markers: MapMarker[];
+  outlines?: MapOutline[];
+  /** Off where the map sits in a scrolling page, so it does not capture page scrolling. */
+  scrollZoom?: boolean;
+  onReady?: (camera: MapCamera) => void;
+  /** Every time the map settles, including the first time. */
+  onViewChange?: (view: SettledView) => void;
+  /** Real moves only, not the first report, which is just the starting position. */
+  onMoved?: (view: SettledView) => void;
+  onMarkerClick?: (id: string) => void;
+  /** `point` is in pixels from the map's top-left corner. Null `id` when the pointer leaves. */
+  onMarkerHover?: (id: string | null, point: { x: number; y: number } | null) => void;
+};

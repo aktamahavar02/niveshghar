@@ -9,13 +9,13 @@ import { getDetailView, getNearbyView, submitDetail, submitNearby } from "../rer
 import {
   countFlagged,
   readBasic,
-  readPolygons,
+  readMapData,
+  readProjectList,
   readSavedIds,
   readSavedProjects,
-  searchScope,
   setProjectSaved,
 } from "../rera/store";
-import { RECENT_FROM, typeKey, type Inventory, type SearchResult } from "../rera/types";
+import { LIST_SORTS, type SearchResult } from "../rera/types";
 
 const projectId = z.object({ id: z.number().int().positive() });
 
@@ -28,54 +28,23 @@ const searchInput = z.object({
   recentOnly: z.boolean(),
 });
 
+const listInput = searchInput.omit({ zoom: true }).extend({
+  sort: z.enum(LIST_SORTS),
+  cursor: z.number().int().min(0).nullish(),
+});
+
 export const reraRouter = router({
   /**
-   * Projects for the current map view (or a text search across everything), with the sidebar filters
-   * applied on the server so only matching projects are sent. Served from the database.
+   * What the map draws for the current view (or a text search across everything), with the sidebar filters
+   * applied on the server, plus the sidebar's counts. Grouped counts stand in for projects when there are many.
    */
   search: publicProcedure.input(searchInput).query(async ({ input }): Promise<SearchResult> => {
-    const [{ rows: scope, closeMatch }, flagged] = await Promise.all([searchScope(input), countFlagged()]);
-
-    const byType: Record<string, number> = {};
-    let fullyBooked = 0;
-    let recent = 0;
-    for (const { project, inventory } of scope) {
-      const k = typeKey(project.projectType);
-      byType[k] = (byType[k] ?? 0) + 1;
-      if (inventory && inventory.total > 0 && inventory.unbooked === 0) fullyBooked++;
-      if (inventory?.asOf && inventory.asOf >= RECENT_FROM) recent++;
-    }
-
-    const hidden = new Set(input.hiddenTypes);
-    const kept = scope.filter(
-      ({ project, inventory }) =>
-        !hidden.has(typeKey(project.projectType)) &&
-        !(input.hideFullyBooked && inventory && inventory.total > 0 && inventory.unbooked === 0) &&
-        !(input.recentOnly && !(inventory?.asOf && inventory.asOf >= RECENT_FROM)),
-    );
-
-    // Polygons only for markers inside the viewport (a text search can match projects far outside it).
-    const b = input.bbox;
-    const inView = b
-      ? kept.filter(({ project: p }) => p.lat != null && p.lng != null && p.lat >= b.south && p.lat <= b.north && p.lng >= b.west && p.lng <= b.east)
-      : kept;
-    const polygons = await readPolygons(
-      inView.map((x) => x.project.id),
-      input.zoom,
-    );
-
-    const inventory: Record<string, Inventory> = {};
-    for (const { project, inventory: inv } of kept) if (inv) inventory[project.id] = inv;
-
-    return {
-      markers: kept.map((x) => x.project),
-      inventory,
-      polygons,
-      counts: { total: scope.length, byType, fullyBooked, recent },
-      flagged,
-      closeMatch,
-    };
+    const [data, flagged] = await Promise.all([readMapData(input), countFlagged()]);
+    return { ...data, flagged };
   }),
+
+  /** One page of the sidebar list, sorted on the server. Same scope and filters as `search`. */
+  list: publicProcedure.input(listInput).query(({ input }) => readProjectList({ ...input, offset: input.cursor ?? 0 })),
 
   /** Suggestions for the map's place search, from our own copy of OpenStreetMap's names. */
   places: publicProcedure.input(z.object({ query: z.string().max(80) })).query(async ({ input, ctx }) => {

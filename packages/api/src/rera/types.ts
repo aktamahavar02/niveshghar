@@ -71,24 +71,55 @@ export type SearchInput = {
   recentOnly: boolean;
 };
 
+export type Bounds = { south: number; north: number; west: number; east: number };
+
+/** Several projects shown as one count, when too many are in view to draw separately. */
+export type MapCluster = {
+  key: string;
+  count: number;
+  lat: number;
+  lng: number;
+  bounds: Bounds;
+  /** Set when the group holds a single project, which can then be drawn and picked like any other. */
+  projectId: number | null;
+  projectType: string | null;
+};
+
 export type SearchResult = {
-  /** Projects matching every filter. */
+  /** Projects to draw, or empty when `clusters` stands in for them. */
   markers: MapProject[];
+  /** Grouped counts, when too many projects match to draw one by one. */
+  clusters: MapCluster[];
   /** Unit counts for the returned markers (block breakdown comes with `rera.detail`). */
   inventory: Record<string, Inventory>;
   /** Outlines for markers in the viewport, only when zoomed in far enough. */
   polygons: Record<string, [number, number][]>;
-  /** Counts over the whole scope (viewport or search), before the type / booked / recent filters. */
+  /** Totals over the whole scope (viewport or search). `matching` and `unlocated` are after the filters. */
   counts: {
     total: number;
+    matching: number;
+    unlocated: number;
     byType: Record<string, number>;
     fullyBooked: number;
     recent: number;
   };
+  /** The area holding every filtered project on the map. */
+  bounds: Bounds | null;
   /** Projects with unusable coordinates, never shown on the map. */
   flagged: number;
   /** Nothing matched exactly, so these are the closest spellings (needs the pg_trgm extension). */
   closeMatch: boolean;
+};
+
+export const LIST_SORTS = ["relevance", "cost-asc", "cost-desc", "ppsf-asc", "ppsf-desc", "sold-desc", "sold-asc"] as const;
+export type ListSort = (typeof LIST_SORTS)[number];
+
+/** One page of the sidebar list. */
+export type ProjectListPage = {
+  items: MapProject[];
+  inventory: Record<string, Inventory>;
+  /** Pass back to get the next page. Null on the last one. */
+  nextOffset: number | null;
 };
 
 /** A user's saved projects, newest save first. */

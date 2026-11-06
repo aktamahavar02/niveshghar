@@ -81,7 +81,7 @@ import TypeDot from "./type-dot";
 import { useAreaUnit } from "./use-area-unit";
 import type { Inventory, ProjectBasic, Property } from "./types";
 
-// Leaflet touches `window` at import time, so it must never render on the server.
+// Map code runs only in the browser, so it must never render on the server.
 const LocationMap = dynamic(() => import("./location-map"), {
   ssr: false,
   loading: () => <Skeleton className="h-full w-full" />,

@@ -1,6 +1,6 @@
 "use client";
 import { Button } from "@niveshghar/ui/components/button";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Loader2Icon, PanelLeftIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -11,16 +11,17 @@ import { trpc } from "@/utils/trpc";
 import { hasLocation, PAGE_SIZE, type Recency, type SortKey, sortProperties } from "./constants";
 import { patchSlot, readFilters, readSlot, saveFilters, scopeFor } from "./map-state";
 import PlaceSearch, { type Place } from "./place-search";
-import PropertyMap from "./property-map";
+import { boundsOf } from "@/components/map/geo";
+
+import PropertyMap, { type MapPick } from "./property-map";
 import PropertyPreview from "./property-preview";
 import PropertySidebar from "./property-sidebar";
-import type { Property } from "./types";
 import { useDebounced } from "./use-debounced";
 
 type View = { zoom: number; bbox: { south: number; north: number; west: number; east: number } };
 
-/** Above the server's outline threshold, so results get outlines whenever there are few enough. */
-const ALWAYS_OUTLINE_ZOOM = 20;
+/** Until the map reports its first view. */
+const START_ZOOM = 14;
 
 export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q: string }) {
   const router = useRouter();
@@ -42,6 +43,8 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const scope = scopeFor(mode, q);
   const [selectedId, setSelectedId] = useState(() => readSlot(scope).selectedId ?? null);
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null);
+  // The last project picked: it may be in neither the page of the list nor the map's groups.
+  const [picked, setPicked] = useState<MapPick | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   // "Show more" is per search: a new search starts again at the first page.
   const [pages, setPages] = useState({ scope: "", count: 1 });
@@ -59,44 +62,67 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   // The URL owns the search, so back, forward and shared links land on the same results.
   useEffect(() => setDraft(q), [q]);
 
+  const scoped = {
+    ...(browsing ? { bbox: debouncedView?.bbox } : { query: q }),
+    hiddenTypes: [...hiddenTypes].sort(),
+    hideFullyBooked,
+    recentOnly: recency === "recent",
+  };
   const search = useQuery({
-    ...trpc.rera.search.queryOptions({
-      ...(browsing
-        ? { bbox: debouncedView?.bbox, zoom: debouncedView?.zoom ?? 14 }
-        : { query: q, zoom: ALWAYS_OUTLINE_ZOOM }),
-      hiddenTypes: [...hiddenTypes].sort(),
-      hideFullyBooked,
-      recentOnly: recency === "recent",
-    }),
+    // A search is not tied to the viewport, but its groups still depend on the zoom.
+    ...trpc.rera.search.queryOptions({ ...scoped, zoom: debouncedView?.zoom ?? START_ZOOM }),
     enabled: !savedMode && (!browsing || !!debouncedView),
     placeholderData: keepPreviousData, // keep the old markers on screen while the next results load
     staleTime: 60_000,
+  });
+  const list = useInfiniteQuery({
+    ...trpc.rera.list.infiniteQueryOptions(
+      { ...scoped, sort },
+      { getNextPageParam: (last) => last.nextOffset, placeholderData: keepPreviousData, staleTime: 60_000 },
+    ),
+    enabled: !savedMode && (!browsing || !!debouncedView),
   });
   const savedQuery = useQuery({ ...trpc.rera.saved.queryOptions(), enabled: savedMode && signedIn });
   const data = search.data;
   const needsLogin = savedMode && !sessionPending && !signedIn;
   const savedData = signedIn ? savedQuery.data : undefined;
-  const updating = savedMode ? savedQuery.isFetching : search.isFetching || (browsing && view !== debouncedView);
-  const inventory = (savedMode ? savedData?.inventory : data?.inventory) ?? {};
-  const failure = savedMode ? savedQuery.error : search.error;
+  const updating = savedMode
+    ? savedQuery.isFetching
+    : search.isFetching || (list.isFetching && !list.isFetchingNextPage) || (browsing && view !== debouncedView);
+  const listPages = list.data?.pages ?? [];
+  const inventory = savedMode
+    ? (savedData?.inventory ?? {})
+    : Object.assign({}, data?.inventory, ...listPages.map((page) => page.inventory));
+  const failure = savedMode ? savedQuery.error : (search.error ?? list.error);
   const error = failure ? failure.message : null;
-  const loading = savedMode ? !needsLogin && !savedData && !error : !data && !error;
+  const loading = savedMode ? !needsLogin && !savedData && !error : (!data || !list.data) && !error;
 
   // Saved projects are all in the browser, so the search box filters them as you type.
   const needle = draft.trim().toLowerCase();
   const savedMarkers = savedData?.markers ?? [];
-  const markers = savedMode
-    ? savedMarkers.filter((p) => !needle || [p.name, p.promoter, p.address].some((f) => f?.toLowerCase().includes(needle)))
-    : (data?.markers ?? []);
-  const results = sortProperties(markers, sort, inventory);
+  const savedResults = sortProperties(
+    savedMarkers.filter((p) => !needle || [p.name, p.promoter, p.address].some((f) => f?.toLowerCase().includes(needle))),
+    sort,
+    inventory,
+  );
+  const listItems = listPages.flatMap((page) => page.items);
+  // The server sorts and pages the map's list. Saved projects are few and all in the browser already.
+  const savedShown = PAGE_SIZE * (pages.scope === scope ? pages.count : 1);
+  const results = savedMode ? savedResults.slice(0, savedShown) : listItems;
+  const matching = savedMode ? savedResults.length : (data?.counts.matching ?? 0);
+  const markers = savedMode ? savedResults : (data?.markers ?? []);
   const counts = new Map(Object.entries(data?.counts.byType ?? {}));
 
-  const shown = PAGE_SIZE * (pages.scope === scope ? pages.count : 1);
-  const select = (p: Property) => {
+  const select = (p: MapPick) => {
     setSelectedId(p.id);
-    if (hasLocation(p)) setFocus({ lat: p.lat, lng: p.lng });
+    setPicked(p);
+    if (p.lat != null && p.lng != null) setFocus({ lat: p.lat, lng: p.lng });
     patchSlot(scope, { selectedId: p.id });
   };
+  const selected =
+    picked?.id === selectedId ? picked : ([...markers, ...listItems].find((p) => p.id === selectedId) ?? null);
+  const located = savedMode ? savedResults.filter(hasLocation) : [];
+  const fitArea = savedMode ? (located.length ? boundsOf(located) : null) : (data?.bounds ?? null);
 
   const showAllFilters = () => {
     setHideFullyBooked(false);
@@ -150,16 +176,20 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
         inventory={inventory}
         onSortChange={setSort}
         results={results}
+        matching={matching}
         searchTerm={savedMode ? "" : q}
-        shown={shown}
-        onShowMore={() => setPages({ scope, count: (pages.scope === scope ? pages.count : 1) + 1 })}
+        loadingMore={list.isFetchingNextPage}
+        onShowMore={() => {
+          if (savedMode) setPages({ scope, count: (pages.scope === scope ? pages.count : 1) + 1 });
+          else void list.fetchNextPage();
+        }}
         closeMatch={data?.closeMatch ?? false}
-        hiddenByFilters={savedMode ? 0 : Math.max(0, (data?.counts.total ?? 0) - results.length)}
+        hiddenByFilters={savedMode ? 0 : Math.max(0, (data?.counts.total ?? 0) - matching)}
         onShowAllFilters={showAllFilters}
         selectedId={selectedId}
         onSelect={select}
         total={savedMode ? savedMarkers.length : (data?.counts.total ?? 0)}
-        flaggedCount={results.filter((p) => !hasLocation(p)).length}
+        flaggedCount={savedMode ? savedResults.length - located.length : (data?.counts.unlocated ?? 0)}
         counts={counts}
         hiddenTypes={hiddenTypes}
         onToggleType={toggleType}
@@ -167,15 +197,16 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
       />
       <div className="relative isolate min-w-0 flex-1">
         <PropertyMap
-          properties={results}
+          properties={markers}
+          clusters={savedMode ? [] : (data?.clusters ?? [])}
           polygons={(savedMode ? savedData?.polygons : data?.polygons) ?? {}}
           fitKey={scope}
-          fitTo={browsing || (!savedMode && search.isPlaceholderData) ? [] : results}
+          fitTo={browsing || (!savedMode && search.isPlaceholderData) ? null : fitArea}
           savedView={() => readSlot(scope).view}
           onViewChange={setView}
           onMoved={(v) => patchSlot(scope, { view: v })}
           inventory={inventory}
-          selected={results.find((p) => p.id === selectedId) ?? null}
+          selected={selected}
           focus={focus}
           place={place}
           onSelect={select}

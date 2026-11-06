@@ -5,9 +5,13 @@ import { and, asc, desc, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
 import type { DetailData } from "./detail-fetch";
 import type { NearbyData } from "./nearby";
 import type {
+  Bounds,
   Inventory,
+  ListSort,
+  MapCluster,
   MapProject,
   Professional,
+  ProjectListPage,
   Property,
   ProjectBasic,
   ProjectDetail,
@@ -15,8 +19,9 @@ import type {
   QuarterStatus,
   SavedProjects,
   SearchInput,
+  SearchResult,
 } from "./types";
-import { RECENT_FROM } from "./types";
+import { KNOWN_TYPES, OTHER_TYPE, RECENT_FROM } from "./types";
 
 type DbOrTx = typeof db;
 
@@ -312,58 +317,258 @@ export function searchTokens(q: string): string[] {
   return out.slice(0, 8);
 }
 
+/** Which projects a request is about, before the type / booked / recent filters. */
+type Scope = { where: SQL; rank: SQL | null; closeMatch: boolean };
+
 /**
- * Projects in scope (inside the viewport, or matching the text search anywhere), each with its latest
- * inventory. The viewport test is a plain lat/lng range on `project_geo_idx`: no PostGIS needed.
+ * Projects in scope: inside the viewport, or matching the text search anywhere. The viewport test is a plain
+ * lat/lng range on `project_geo_idx`: no PostGIS needed.
  *
  * A text search needs every word somewhere in the name, promoter, address or registration number, in any
  * order and ignoring punctuation and case ("shela west" finds "West Gate, Shela"). Best matches come first.
  * When nothing matches and pg_trgm is installed, it falls back to the closest spellings (`closeMatch`).
  */
-export async function searchScope(input: Pick<SearchInput, "bbox" | "query">) {
+async function resolveScope(input: Pick<SearchInput, "bbox" | "query">): Promise<Scope> {
   const tokens = searchTokens(input.query ?? "");
-  if (input.query?.trim()) {
-    // One letter would match nearly every project: the screen asks for more instead.
-    if ([...tokens.join("")].length < 2) return { rows: [], closeMatch: false };
-    const phrase = tokens.join(" ");
-    const every = (text: SQL) =>
-      sql.join(
-        tokens.map((t) => sql`${text} like ${`%${t}%`}`),
-        sql` and `,
-      );
-    const name = normalized(sql`p.name`);
-    const where = sql`((${every(haystack)}) or replace(${haystack}, ' ', '') like ${`%${tokens.join("")}%`})`;
-    const rank = sql`(
-      (case when ${name} = ${phrase} then 1000 else 0 end)
-      + (case when ${name} like ${`${phrase}%`} then 300 else 0 end)
-      + (case when ${name} like ${`%${phrase}%`} then 200 else 0 end)
-      + (case when ${every(name)} then 150 else 0 end)
-      + (case when lower(p.reg_no) like ${`%${(input.query ?? "").trim().toLowerCase()}%`} then 120 else 0 end)
-      + (case when ${normalized(sql`coalesce(p.promoter_name, '')`)} like ${`%${phrase}%`} then 60 else 0 end)
-      + (case when p.lat is not null and not p.bad_coordinates then 5 else 0 end)
-    )`;
-    const rows = await projectRows(where, sql`${rank} desc, p.id`);
-    if (rows.length > 0 || !(await hasTrigram()))
-      return { rows, closeMatch: false };
+  if (!input.query?.trim()) {
+    const b = input.bbox;
+    return {
+      where: b ? bboxWhere(b) : sql`true`,
+      rank: null,
+      closeMatch: false,
+    };
+  }
+  // One letter would match nearly every project: the screen asks for more instead.
+  if ([...tokens.join("")].length < 2) return { where: sql`false`, rank: null, closeMatch: false };
 
-    const close = sql.join(
-      tokens.map((t) => sql`word_similarity(${t}, ${haystack}) >= 0.5`),
+  const phrase = tokens.join(" ");
+  const every = (text: SQL) =>
+    sql.join(
+      tokens.map((t) => sql`${text} like ${`%${t}%`}`),
       sql` and `,
     );
-    const score = sql.join(
-      tokens.map((t) => sql`word_similarity(${t}, ${haystack})`),
-      sql` + `,
-    );
-    const fuzzy = await projectRows(close, sql`(${score}) desc, p.id`);
-    return { rows: fuzzy, closeMatch: fuzzy.length > 0 };
+  const name = normalized(sql`p.name`);
+  const where = sql`((${every(haystack)}) or replace(${haystack}, ' ', '') like ${`%${tokens.join("")}%`})`;
+  const rank = sql`(
+    (case when ${name} = ${phrase} then 1000 else 0 end)
+    + (case when ${name} like ${`${phrase}%`} then 300 else 0 end)
+    + (case when ${name} like ${`%${phrase}%`} then 200 else 0 end)
+    + (case when ${every(name)} then 150 else 0 end)
+    + (case when lower(p.reg_no) like ${`%${(input.query ?? "").trim().toLowerCase()}%`} then 120 else 0 end)
+    + (case when ${normalized(sql`coalesce(p.promoter_name, '')`)} like ${`%${phrase}%`} then 60 else 0 end)
+    + (case when p.lat is not null and not p.bad_coordinates then 5 else 0 end)
+  )`;
+  const found = await db.execute(sql`select exists (select 1 from project p where ${where}) as found`);
+  if ((found.rows[0] as { found: boolean }).found || !(await hasTrigram())) {
+    return { where, rank, closeMatch: false };
   }
-  // A text search also finds projects with no map location; the viewport never does.
-  const where = input.bbox
-    ? sql`p.lat between ${input.bbox.south} and ${input.bbox.north} and p.lng between ${input.bbox.west} and ${input.bbox.east}`
-    : sql`true`;
+
+  const close = sql.join(
+    tokens.map((t) => sql`word_similarity(${t}, ${haystack}) >= 0.5`),
+    sql` and `,
+  );
+  const score = sql.join(
+    tokens.map((t) => sql`word_similarity(${t}, ${haystack})`),
+    sql` + `,
+  );
+  const any = await db.execute(sql`select exists (select 1 from project p where ${close}) as found`);
   return {
-    rows: await projectRows(where, sql`p.id`, sql``, true),
-    closeMatch: false,
+    where: close,
+    rank: sql`(${score})`,
+    closeMatch: (any.rows[0] as { found: boolean }).found,
+  };
+}
+
+const bboxWhere = (b: Bounds) =>
+  sql`p.lat between ${b.south} and ${b.north} and p.lng between ${b.west} and ${b.east}`;
+
+const LOCATED = sql`(p.bad_coordinates = false and p.lat is not null and p.lng is not null)`;
+const TYPE_KEY = sql`(case when p.project_type in (${sql.join(
+  KNOWN_TYPES.map((k) => sql`${k}`),
+  sql`, `,
+)}) then p.project_type else ${OTHER_TYPE} end)`;
+const FULLY_BOOKED = sql`(i.total > 0 and i.unbooked = 0)`;
+const IS_RECENT = sql`(i.as_of >= ${RECENT_FROM})`;
+const LATEST_INVENTORY = sql`
+  left join lateral (
+    select s.total, s.booked, s.unbooked, s.as_of
+    from inventory_snapshot s
+    where s.project_id = p.id
+    order by s.fetched_at desc
+    limit 1
+  ) i on true`;
+
+type Filters = Pick<SearchInput, "hiddenTypes" | "hideFullyBooked" | "recentOnly">;
+
+/** The sidebar's filters, for use where `p` and `i` (LATEST_INVENTORY) are in the query. */
+function filterWhere(f: Filters): SQL {
+  const parts: SQL[] = [sql`true`];
+  if (f.hiddenTypes.length) {
+    parts.push(sql`${TYPE_KEY} not in (${sql.join(f.hiddenTypes.map((t) => sql`${t}`), sql`, `)})`);
+  }
+  if (f.hideFullyBooked) parts.push(sql`not coalesce(${FULLY_BOOKED}, false)`);
+  if (f.recentOnly) parts.push(sql`coalesce(${IS_RECENT}, false)`);
+  return sql.join(parts, sql` and `);
+}
+
+/** Above this many projects in scope, the map gets grouped counts instead of one dot each. */
+const MAX_MARKERS = 500;
+/** From here in, a viewport is small enough to always show the projects themselves. */
+const ALWAYS_MARKERS_ZOOM = 15;
+/** Width of a group on screen, in pixels. */
+const CLUSTER_PX = 80;
+
+/** Counts for the sidebar, and what the map needs: real projects when there are few enough, else groups. */
+export async function readMapData(input: SearchInput): Promise<Omit<SearchResult, "flagged">> {
+  const scope = await resolveScope(input);
+  const filtered = filterWhere(input);
+  const counted = await db.execute(sql`
+    select ${TYPE_KEY} as type_key,
+           count(*)::int as total,
+           count(*) filter (where ${FULLY_BOOKED})::int as fully_booked,
+           count(*) filter (where ${IS_RECENT})::int as recent,
+           count(*) filter (where ${filtered})::int as matching,
+           count(*) filter (where ${filtered} and ${LOCATED})::int as located,
+           min(p.lat) filter (where ${filtered} and ${LOCATED}) as south,
+           max(p.lat) filter (where ${filtered} and ${LOCATED}) as north,
+           min(p.lng) filter (where ${filtered} and ${LOCATED}) as west,
+           max(p.lng) filter (where ${filtered} and ${LOCATED}) as east
+    from project p
+    ${LATEST_INVENTORY}
+    where ${scope.where}${input.query?.trim() ? sql`` : sql` and ${LOCATED}`}
+    group by 1
+  `);
+
+  const counts: SearchResult["counts"] = { total: 0, matching: 0, unlocated: 0, byType: {}, fullyBooked: 0, recent: 0 };
+  let located = 0;
+  const box: Bounds = { south: 90, north: -90, west: 180, east: -180 };
+  for (const r of counted.rows as Record<string, any>[]) {
+    counts.total += r.total;
+    counts.matching += r.matching;
+    counts.fullyBooked += r.fully_booked;
+    counts.recent += r.recent;
+    counts.byType[r.type_key] = r.total;
+    located += r.located;
+    if (r.south != null) {
+      box.south = Math.min(box.south, Number(r.south));
+      box.north = Math.max(box.north, Number(r.north));
+      box.west = Math.min(box.west, Number(r.west));
+      box.east = Math.max(box.east, Number(r.east));
+    }
+  }
+  counts.unlocated = counts.matching - located;
+  const bounds = located > 0 ? box : null;
+
+  const searching = !!input.query?.trim();
+  const grouped = located > MAX_MARKERS && (searching || input.zoom < ALWAYS_MARKERS_ZOOM);
+  const base = { counts, bounds, closeMatch: scope.closeMatch };
+  if (grouped) {
+    return {
+      ...base,
+      markers: [],
+      inventory: {},
+      polygons: {},
+      clusters: await readClusters(scope, input, filtered),
+    };
+  }
+
+  const rows = await projectRows(sql`${scope.where} and ${filtered}`, sql`p.id`, sql``, true);
+  const inventory: Record<string, Inventory> = {};
+  for (const r of rows) if (r.inventory) inventory[r.project.id] = r.inventory;
+  return {
+    ...base,
+    markers: rows.map((r) => r.project),
+    inventory,
+    clusters: [],
+    // A search fits the map to its results, so the current zoom does not matter then.
+    polygons: await readPolygons(
+      rows.map((r) => r.project.id),
+      searching ? Number.POSITIVE_INFINITY : input.zoom,
+    ),
+  };
+}
+
+/**
+ * One row per grid cell. The cells are fixed to the world and a viewport is widened to whole cells, so each
+ * group holds the same projects and stays in place while the map pans.
+ */
+async function readClusters(scope: Scope, input: SearchInput, filtered: SQL): Promise<MapCluster[]> {
+  const cell = (360 / 2 ** Math.round(input.zoom)) * (CLUSTER_PX / 256);
+  const b = input.query?.trim() ? null : input.bbox;
+  const where = b
+    ? bboxWhere({
+        south: Math.floor(b.south / cell) * cell,
+        north: Math.ceil(b.north / cell) * cell,
+        west: Math.floor(b.west / cell) * cell,
+        east: Math.ceil(b.east / cell) * cell,
+      })
+    : scope.where;
+  const res = await db.execute(sql`
+    select floor(p.lat / ${cell})::int as y, floor(p.lng / ${cell})::int as x,
+           count(*)::int as count,
+           avg(p.lat) as lat, avg(p.lng) as lng,
+           min(p.lat) as south, max(p.lat) as north, min(p.lng) as west, max(p.lng) as east,
+           min(p.id) as project_id, min(p.project_type) as project_type
+    from project p
+    ${LATEST_INVENTORY}
+    where ${where} and ${LOCATED} and ${filtered}
+    group by 1, 2
+  `);
+  return (res.rows as Record<string, any>[]).map((r) => {
+    const single = r.count === 1;
+    return {
+      key: `${r.y}:${r.x}`,
+      count: r.count,
+      lat: Number(r.lat),
+      lng: Number(r.lng),
+      bounds: { south: Number(r.south), north: Number(r.north), west: Number(r.west), east: Number(r.east) },
+      projectId: single ? Number(r.project_id) : null,
+      projectType: single ? (r.project_type as string | null) : null,
+    };
+  });
+}
+
+export const LIST_PAGE_SIZE = 50;
+
+/** ORDER BY for the sidebar. Projects without the sort value always go last. */
+function listOrder(sort: ListSort, rank: SQL | null): SQL {
+  const dir = sort.endsWith("asc") ? sql`asc` : sql`desc`;
+  const positive = (col: SQL) => sql`(case when ${col} > 0 then ${col} end)`;
+  switch (sort) {
+    case "relevance":
+      return rank ? sql`${rank} desc, p.id` : sql`p.id`;
+    case "cost-asc":
+    case "cost-desc":
+      return sql`least(${positive(sql`p.unit_cost_min`)}, ${positive(sql`p.unit_cost_max`)}) ${dir} nulls last, p.id`;
+    case "ppsf-asc":
+    case "ppsf-desc":
+      return sql`(case when p.unit_cost_min > 0 and p.unit_cost_max > 0 and p.unit_area_min_m2 > 0 and p.unit_area_max_m2 > 0
+        then (p.unit_cost_min + p.unit_cost_max) / (p.unit_area_min_m2 + p.unit_area_max_m2) end) ${dir} nulls last, p.id`;
+    case "sold-asc":
+    case "sold-desc":
+      return sql`(case when i.total > 0 then i.booked::numeric / i.total end) ${dir} nulls last, p.id`;
+  }
+}
+
+/** One page of the sidebar. A text search also finds projects with no map location; the viewport never does. */
+export async function readProjectList(
+  input: Pick<SearchInput, "bbox" | "query"> & Filters & { sort: ListSort; offset: number },
+): Promise<ProjectListPage> {
+  const scope = await resolveScope(input);
+  const rows = await projectRows(
+    sql`${scope.where} and ${filterWhere(input)}`,
+    listOrder(input.sort, scope.rank),
+    sql``,
+    !input.query?.trim(),
+    { limit: LIST_PAGE_SIZE + 1, offset: input.offset },
+  );
+  const page = rows.slice(0, LIST_PAGE_SIZE);
+  const inventory: Record<string, Inventory> = {};
+  for (const r of page) if (r.inventory) inventory[r.project.id] = r.inventory;
+  return {
+    items: page.map((r) => r.project),
+    inventory,
+    nextOffset: rows.length > LIST_PAGE_SIZE ? input.offset + LIST_PAGE_SIZE : null,
   };
 }
 
@@ -376,6 +581,7 @@ async function projectRows(
   orderBy: SQL,
   join: SQL = sql``,
   plottedOnly = false,
+  page?: { limit: number; offset: number },
 ) {
   const res = await db.execute(sql`
     select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng, p.bad_coordinates,
@@ -392,6 +598,7 @@ async function projectRows(
     ) i on true
     where ${plottedOnly ? sql`p.bad_coordinates = false and p.lat is not null and` : sql``} ${where}
     order by ${orderBy}
+    ${page ? sql`limit ${page.limit} offset ${page.offset}` : sql``}
   `);
   const n = (v: unknown) => (v == null ? null : Number(v));
   return (res.rows as Record<string, any>[]).map((r) => ({

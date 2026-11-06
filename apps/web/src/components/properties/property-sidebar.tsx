@@ -70,11 +70,13 @@ type Props = {
   fullyBookedCount: number;
   collapsed: boolean;
   inventory: InventoryMap;
+  /** The projects loaded so far, in order. */
   results: Property[];
+  /** How many match in all, so how many more "Show more" can bring. */
+  matching: number;
   /** The submitted search, empty when browsing the map. */
   searchTerm: string;
-  /** How many of `results` the list shows. */
-  shown: number;
+  loadingMore: boolean;
   onShowMore: () => void;
   /** Nothing matched exactly; these are the closest spellings. */
   closeMatch: boolean;
@@ -94,7 +96,8 @@ type Props = {
 };
 
 export default function PropertySidebar(props: Props) {
-  const { loading, error, query, results, total, flaggedCount, counts, hiddenTypes } = props;
+  const { loading, error, query, results, matching, total, flaggedCount, counts, hiddenTypes } = props;
+  const left = Math.max(0, matching - results.length);
   const savedMode = props.mode === "saved";
   const unit = useAreaUnit();
   const searching = props.searchTerm.length > 0;
@@ -211,10 +214,10 @@ export default function PropertySidebar(props: Props) {
                   : savedMode
                     ? props.needsLogin
                       ? "Login required"
-                      : `${results.length} of ${total} saved`
+                      : `${matching} of ${total} saved`
                     : props.closeMatch
                       ? `No exact match for "${props.searchTerm}". Showing ${total} close ${total === 1 ? "match" : "matches"}${props.fetching ? " · updating…" : ""}`
-                      : `${results.length} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`}
+                      : `${matching} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`}
               {flaggedCount > 0 && ` · ${flaggedCount} without map location`}
             </p>
             {!savedMode && !loading && !error && props.hiddenByFilters > 0 && (
@@ -267,7 +270,7 @@ export default function PropertySidebar(props: Props) {
               </Empty>
             ) : (
               <ul className="flex flex-col">
-                {results.slice(0, props.shown).map((p) => (
+                {results.map((p) => (
                   <li key={p.id} className="relative">
                     <SaveButton projectId={p.id} className="absolute top-1.5 right-1.5 z-10" />
                     <Link
@@ -315,10 +318,10 @@ export default function PropertySidebar(props: Props) {
                     </Link>
                   </li>
                 ))}
-                {results.length > props.shown && (
+                {left > 0 && (
                   <li className="p-3">
-                    <Button variant="outline" size="sm" className="w-full" onClick={props.onShowMore}>
-                      Show {Math.min(PAGE_SIZE, results.length - props.shown)} more · {results.length - props.shown} left
+                    <Button variant="outline" size="sm" className="w-full" disabled={props.loadingMore} onClick={props.onShowMore}>
+                      {props.loadingMore ? "Loading…" : `Show ${Math.min(PAGE_SIZE, left)} more · ${left} left`}
                     </Button>
                   </li>
                 )}
