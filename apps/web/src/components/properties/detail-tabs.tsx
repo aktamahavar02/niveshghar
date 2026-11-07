@@ -39,7 +39,7 @@ export type DetailState = {
 /**
  * The full project view, for signed-in users only. The server returns its saved copy and says whether it
  * is due. If so, this browser fetches from GujRERA (the server cannot reach it) and submits the result,
- * so everyone else gets the fresh copy for the next 24 hours.
+ * so everyone else gets the fresh copy for the next week.
  */
 export function useDetail(p: Property): DetailState {
   const { data: session, isPending } = authClient.useSession();

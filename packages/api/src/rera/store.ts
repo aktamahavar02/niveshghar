@@ -22,7 +22,7 @@ import type {
   SearchInput,
   SearchResult,
 } from "./types";
-import { KNOWN_TYPES, MAX_RATE_PER_SQM, MIN_RATE_PER_SQM, OTHER_TYPE, RECENT_FROM } from "./types";
+import { DETAIL_REFRESH_DAYS, KNOWN_TYPES, MAX_RATE_PER_SQM, MIN_RATE_PER_SQM, OTHER_TYPE, RECENT_FROM } from "./types";
 
 type DbOrTx = typeof db;
 
@@ -1159,7 +1159,7 @@ export async function projectIdsNeedingInventory(
 }
 
 /**
- * Projects whose full detail is missing or older than 24h, most useful first: not fully booked and
+ * Projects whose full detail is missing or older than a week, most useful first: not fully booked and
  * updated on RERA in 2025 or later (unless `all`). Used by the bulk detail fetch script.
  */
 export async function projectsNeedingDetail(opts: {
@@ -1174,7 +1174,7 @@ export async function projectsNeedingDetail(opts: {
       where s.project_id = p.id order by s.fetched_at desc limit 1
     ) i on true
     where p.bad_coordinates = false
-      and (p.detail_fetched_at is null or p.detail_fetched_at < now() - interval '24 hours')
+      and (p.detail_fetched_at is null or p.detail_fetched_at < now() - make_interval(days => ${DETAIL_REFRESH_DAYS}))
       ${opts.all ? sql`` : sql`and i.unbooked > 0 and i.as_of >= ${RECENT_FROM}`}
     order by i.as_of desc nulls last, p.id
     ${opts.limit ? sql`limit ${opts.limit}` : sql``}

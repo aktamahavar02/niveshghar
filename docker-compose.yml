@@ -1,0 +1,25 @@
+# Local Postgres, on the same version as the live Prisma Postgres database. Reachable only from this machine.
+#
+#   docker compose up -d
+#   DATABASE_URL=postgresql://niveshghar:niveshghar@localhost:5432/niveshghar
+services:
+  db:
+    image: postgres:17.2-alpine
+    container_name: niveshghar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: niveshghar
+      POSTGRES_PASSWORD: niveshghar
+      POSTGRES_DB: niveshghar
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - niveshghar-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U niveshghar -d niveshghar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  niveshghar-db:

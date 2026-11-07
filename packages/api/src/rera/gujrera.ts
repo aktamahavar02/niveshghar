@@ -33,14 +33,47 @@ export const setResponseSink = (fn: ResponseSink | null) => {
 const BLOCK_MS = 5 * 60 * 1000;
 export const gujreraBlocked = () => Date.now() < blockedUntil;
 
+/** Time spent waiting between retries, for the bulk scripts' progress lines. */
+let retryWaitMs = 0;
+export const totalRetryWaitMs = () => retryWaitMs;
+
+/** Requests sent to GujRERA, each retry included, for the bulk scripts' progress lines. */
+let apiCalls = 0;
+export const totalApiCalls = () => apiCalls;
+
+/** A ceiling on requests open at once, for the bulk scripts. A browser fetches one project and needs none. */
+let maxInFlight = Number.POSITIVE_INFINITY;
+let inFlight = 0;
+const waiting: (() => void)[] = [];
+export const setMaxInFlight = (n: number) => {
+  maxInFlight = n;
+};
+async function acquire() {
+  if (inFlight >= maxInFlight) await new Promise<void>((resolve) => waiting.push(resolve));
+  else inFlight++;
+}
+function release() {
+  // A waiting request takes over this slot, so the count stays the same.
+  const next = waiting.shift();
+  if (next) next();
+  else inFlight--;
+}
+
 async function call<T>(path: string, init: RequestInit, attempts: number): Promise<T | null> {
   if (gujreraBlocked()) return null;
   for (let i = 0; i < attempts; i++) {
     try {
-      const res = await fetch(BASE + path, { ...init, headers: headersFor(init.method ?? "GET"), signal: AbortSignal.timeout(20_000) });
-      if (res.status >= 500 || res.status === 404) return null; // "No value present": project has no such data
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as T;
+      await acquire();
+      let json: T;
+      try {
+        apiCalls++;
+        const res = await fetch(BASE + path, { ...init, headers: headersFor(init.method ?? "GET"), signal: AbortSignal.timeout(20_000) });
+        if (res.status >= 500 || res.status === 404) return null; // "No value present": project has no such data
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        json = (await res.json()) as T;
+      } finally {
+        release();
+      }
       try {
         sink?.(path, init.body ? JSON.parse(String(init.body)) : undefined, json);
       } catch (e) {
@@ -60,7 +93,10 @@ async function call<T>(path: string, init: RequestInit, attempts: number): Promi
         console.warn(`[gujrera] failed ${path}: ${(e as Error).message}${cause ? ` (${cause.code ?? cause.message})` : ""}`);
         return null;
       }
-      await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+      const wait = 500 * (i + 1);
+      retryWaitMs += wait;
+      if (!inBrowser) console.warn(`[gujrera] retrying ${path} in ${wait / 1000}s (attempt ${i + 2} of ${attempts})`);
+      await new Promise((r) => setTimeout(r, wait));
     }
   }
   return null;

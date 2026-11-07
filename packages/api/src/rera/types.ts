@@ -58,6 +58,9 @@ export const typeKey = (projectType: string | null) =>
     ? projectType
     : OTHER_TYPE;
 
+/** How long a project's saved detail counts as fresh. Promoters file about once a quarter, so daily would mostly refetch the same data. */
+export const DETAIL_REFRESH_DAYS = 7;
+
 /** "Recent" means the promoter's latest RERA filing is from 2025 or later. */
 export const RECENT_FROM = "2025-01-01";
 

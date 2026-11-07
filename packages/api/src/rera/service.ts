@@ -9,10 +9,10 @@ import {
   saveDetail,
   saveNearby,
 } from "./store";
-import type { DetailView } from "./types";
+import { DETAIL_REFRESH_DAYS, type DetailView } from "./types";
 
-/** A project's detail is refreshed at most once per 24 hours. */
-export const DETAIL_TTL_MS = 24 * 60 * 60 * 1000;
+/** A project's detail is refreshed at most once a week. */
+export const DETAIL_TTL_MS = DETAIL_REFRESH_DAYS * 24 * 60 * 60 * 1000;
 
 /** Per user, so one account cannot rewrite the whole database quickly. */
 export const SUBMIT_LIMIT = 60;
