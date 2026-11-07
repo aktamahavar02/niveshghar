@@ -549,9 +549,9 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         Back
       </Button>
 
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3 max-md:flex-nowrap">
         <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="text-2xl font-semibold">{p.name}</h1>
+          <h1 className="text-2xl font-semibold break-words max-md:text-xl">{p.name}</h1>
           <p className="text-sm text-muted-foreground">
             {p.promoter ?? "Promoter not listed"}
           </p>
@@ -588,9 +588,12 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
       )}
 
       <Tabs defaultValue="summary" className="gap-0">
-        <TabsList className="w-full sm:w-fit">
+        <TabsList className="w-full sm:w-fit max-md:group-data-horizontal/tabs:h-10">
           <TabsTrigger value="summary">Summary</TabsTrigger>
-          <TabsTrigger value="progress">Progress & RERA</TabsTrigger>
+          <TabsTrigger value="progress">
+            <span className="sm:hidden">Progress</span>
+            <span className="max-sm:hidden">Progress & RERA</span>
+          </TabsTrigger>
           <TabsTrigger value="promoters">Promoters</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
         </TabsList>

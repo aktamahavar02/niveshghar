@@ -17,8 +17,23 @@ import { queryClient } from "@/utils/trpc";
 
 import UserAvatar from "./user-avatar";
 
-export default function UserMenu({ collapsed }: { collapsed: boolean }) {
+/** Saved projects and details are cached per browser, not per user, so signing out clears them. */
+export function useSignOut() {
   const router = useRouter();
+  return () => {
+    authClient.signOut({
+      fetchOptions: {
+        onSuccess: () => {
+          queryClient.resetQueries();
+          router.push("/");
+        },
+      },
+    });
+  };
+}
+
+export default function UserMenu({ collapsed }: { collapsed: boolean }) {
+  const signOut = useSignOut();
   const { data: session, isPending } = authClient.useSession();
 
   if (isPending) {
@@ -78,17 +93,7 @@ export default function UserMenu({ collapsed }: { collapsed: boolean }) {
         <DropdownMenuGroup>
           <DropdownMenuItem
             variant="destructive"
-            onClick={() => {
-              authClient.signOut({
-                fetchOptions: {
-                  onSuccess: () => {
-                    // Saved projects and details are cached per browser, not per user.
-                    queryClient.resetQueries();
-                    router.push("/");
-                  },
-                },
-              });
-            }}
+            onClick={signOut}
           >
             <LogOutIcon />
             Log out

@@ -44,11 +44,11 @@ function RefreshDetail({ p }: { p: Property }) {
 function Row({ label, cells }: { label: string; cells: React.ReactNode[] }) {
   return (
     <tr className="border-t align-top">
-      <th scope="row" className="sticky left-0 z-10 w-36 bg-background p-3 text-left text-xs font-normal text-muted-foreground">
+      <th scope="row" className="sticky left-0 z-10 w-36 bg-background p-3 text-left max-md:w-24 max-md:min-w-24 max-md:p-2 text-xs font-normal text-muted-foreground">
         {label}
       </th>
       {cells.map((cell, i) => (
-        <td key={i} className="min-w-52 p-3 text-sm">
+        <td key={i} className="min-w-52 p-3 text-sm max-md:min-w-40 max-md:p-2">
           {cell}
         </td>
       ))}
@@ -182,11 +182,11 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
             <table className="w-full border-collapse">
               <thead>
                 <tr className="align-top">
-                  <td className="sticky left-0 z-10 w-36 bg-background p-3" />
+                  <td className="sticky left-0 z-10 w-36 bg-background p-3 max-md:w-24 max-md:min-w-24 max-md:p-2" />
                   {ids.map((id, i) => {
                     const b = projects[i];
                     return (
-                      <th key={id} scope="col" className="min-w-52 p-3 text-left font-normal">
+                      <th key={id} scope="col" className="min-w-52 p-3 text-left font-normal max-md:min-w-40 max-md:p-2">
                         <div className="flex flex-col gap-2">
                           {b?.coverUid ? (
                             // eslint-disable-next-line @next/next/no-img-element

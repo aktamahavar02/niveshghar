@@ -1,1 +1,20 @@
 @import "@niveshghar/ui/globals.css";
+
+/* iOS zooms the page when a focused field's text is under 16px. Disabling zoom instead would hurt accessibility. */
+@media (width < 48rem) {
+  input:not([type="checkbox"], [type="radio"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Removes the double-tap zoom delay from controls. Maps keep their own gestures. */
+@media (pointer: coarse) {
+  a,
+  button,
+  label,
+  [role="option"] {
+    touch-action: manipulation;
+  }
+}

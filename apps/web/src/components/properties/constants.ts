@@ -85,6 +85,9 @@ export const MAX_COMPARED = 3;
 /** Projects listed at a time in the sidebar; "Show more" adds this many again. */
 export const PAGE_SIZE = 50;
 
+/** Offered when a search is empty. */
+export const AREA_SHORTCUTS = ["Bopal", "Satellite", "Gota", "Adajan", "Alkapuri", "Kalawad Road"];
+
 export const sortOptions = (unit: AreaUnit, searching = false): { value: SortKey; label: string }[] => [
   { value: "relevance", label: searching ? "Best match" : "Default" },
   { value: "cost-asc", label: "Cost: low to high" },

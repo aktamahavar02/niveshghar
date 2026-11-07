@@ -15,7 +15,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         {children}
         <ReactQueryDevtools />
       </QueryClientProvider>
-      <Toaster richColors />
+      <Toaster richColors mobileOffset={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom))" }} />
     </ThemeProvider>
   );
 }

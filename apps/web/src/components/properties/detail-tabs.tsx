@@ -193,7 +193,7 @@ function FileLink({
       href={photoUrl(uid)}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
+      className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline max-md:py-1.5"
     >
       <FileTextIcon className="size-3" />
       {children}
@@ -952,7 +952,7 @@ function Compliance({ d }: { d: ProjectDetail }) {
                     key={`${r.type}-${r.number}-${i}`}
                     className="flex items-center justify-between gap-2 py-2 text-sm first:pt-0 last:pb-0"
                   >
-                    <span className="flex flex-col">
+                    <span className="flex min-w-0 flex-col">
                       <span>{r.type}</span>
                       <span className="break-all text-xs text-muted-foreground">
                         {r.type === "Registration" ? fmtDate(r.date) : r.number}

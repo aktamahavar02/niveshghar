@@ -23,11 +23,14 @@ export type MapMarker = {
   lat: number;
   lng: number;
   color: string;
-  /** `ring` and `place` only mark a spot, so they ignore the mouse. */
-  kind: "dot" | "pin" | "ring" | "place" | "cluster";
+  /** `ring`, `place` and `me` only mark a spot, so they ignore the mouse. */
+  kind: "dot" | "pin" | "ring" | "place" | "me" | "cluster";
   /** The number on a `cluster`. */
   count?: number;
 };
+
+/** The same blue dot every map app uses for "you are here". */
+export const MY_LOCATION_COLOR = "#1a73e8";
 
 export type MapOutline = { id: string; path: [number, number][]; color: string };
 

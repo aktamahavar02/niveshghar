@@ -7,6 +7,7 @@ import { CircleMarker, MapContainer, Marker, Polygon, TileLayer, useMap, useMapE
 
 import { clusterLabel, clusterRadius } from "./geo";
 import type { MapCamera, MapCanvasProps, MapMarker, SettledView } from "./types";
+import { MY_LOCATION_COLOR } from "./types";
 
 const MAX_ZOOM = 19;
 
@@ -117,6 +118,15 @@ function Spot({ m, latest }: { m: MapMarker; latest: React.RefObject<MapCanvasPr
           pathOptions={{ color: m.color, weight: 2, fillColor: "#fff", fillOpacity: 1 }}
         />
       );
+    case "me":
+      return (
+        <CircleMarker
+          center={center}
+          radius={8}
+          interactive={false}
+          pathOptions={{ color: "#fff", weight: 3, fillColor: MY_LOCATION_COLOR, fillOpacity: 1 }}
+        />
+      );
   }
 }
 
@@ -136,6 +146,8 @@ export default function LeafletMap(props: MapCanvasProps) {
       preferCanvas
       zoomControl={false}
       scrollWheelZoom={scrollZoom}
+      // On a touch screen, a one-finger drag over a map inside a page must scroll the page.
+      dragging={scrollZoom || !window.matchMedia("(pointer: coarse)").matches}
       className="h-full w-full"
     >
       <TileLayer

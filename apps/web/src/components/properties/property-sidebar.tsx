@@ -47,6 +47,8 @@ type Props = {
   onPanelOpenChange: (open: boolean) => void;
   typeCounts: Map<string, number>;
   collapsed: boolean;
+  /** Phones only: the list fills the screen over the map, which stays mounted at full size beneath it. */
+  mobileList: boolean;
   inventory: InventoryMap;
   /** The projects loaded so far, in order. */
   results: Property[];
@@ -78,11 +80,13 @@ export default function PropertySidebar(props: Props) {
 
   return (
     <aside
-      className={`h-full w-96 max-w-[45%] shrink-0 flex-col border-r bg-background ${props.collapsed ? "hidden" : "flex"}`}
+      className={`h-full w-96 max-w-[45%] shrink-0 flex-col border-r bg-background max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:z-10 max-md:h-auto max-md:w-full ${savedMode ? "max-md:bottom-0" : "max-md:bottom-14"} max-md:max-w-none max-md:border-r-0 ${props.collapsed ? "md:hidden" : "md:flex"} ${props.mobileList ? "max-md:flex" : "max-md:hidden"}`}
     >
         <>
           <div className="flex flex-col gap-3 p-3">
+            {/* On phones the map has its own search bar below it. Saved projects filter here, as you type. */}
             <form
+              className={savedMode ? undefined : "max-md:hidden"}
               onSubmit={(e) => {
                 e.preventDefault();
                 props.onQuerySubmit();
@@ -113,6 +117,7 @@ export default function PropertySidebar(props: Props) {
               {!savedMode && (
                 <Button
                   variant="outline"
+                  className="max-md:hidden"
                   aria-expanded={props.panelOpen}
                   onClick={() => props.onPanelOpenChange(!props.panelOpen)}
                 >
@@ -212,7 +217,7 @@ export default function PropertySidebar(props: Props) {
                 </EmptyHeader>
               </Empty>
             ) : (
-              <ul className="flex flex-col">
+              <ul className="flex flex-col max-md:pb-20">
                 {results.map((p) => (
                   <ProjectRow
                     key={p.id}

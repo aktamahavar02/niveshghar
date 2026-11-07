@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import "../index.css";
 import AppSidebar from "@/components/app-sidebar";
+import MobileNav from "@/components/mobile-nav";
 import Providers from "@/components/providers";
 
 const geistSans = Geist({
@@ -19,6 +20,9 @@ export const metadata: Metadata = {
   title: "niveshghar",
   description: "niveshghar",
 };
+
+/** `cover` lets the bottom tab bar reach the screen edge and pad itself clear of the home indicator. */
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 /**
  * Sets the theme class before first paint, matching next-themes' settings in providers.tsx (class attribute,
@@ -38,9 +42,10 @@ export default function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <Providers>
-          <div className="flex h-svh">
+          <div className="flex h-svh flex-col md:flex-row">
             <AppSidebar />
             <main className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</main>
+            <MobileNav />
           </div>
         </Providers>
       </body>

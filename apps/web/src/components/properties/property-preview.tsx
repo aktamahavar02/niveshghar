@@ -69,7 +69,7 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
   );
 
   return (
-    <Card className="absolute top-3 right-3 z-[1000] max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto shadow-lg">
+    <Card className="absolute top-3 right-3 z-[1000] max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain shadow-lg max-md:top-auto max-md:right-0 max-md:bottom-0 max-md:left-0 max-md:max-h-[75%] max-md:w-full max-md:max-w-none">
       {q.isPending ? (
         <>
           <CardHeader>
@@ -102,7 +102,7 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
             <img
               src={photoUrl(q.data.coverUid)}
               alt={p.name}
-              className="aspect-video w-full object-cover"
+              className="aspect-video w-full object-cover max-md:aspect-[21/9]"
               onError={() => setPhotoBroken(true)}
             />
           )}
@@ -129,7 +129,7 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
               {p.lat == null && <Row label="Map">No location data available</Row>}
             </dl>
           </CardContent>
-          <CardFooter className="gap-2">
+          <CardFooter className="gap-2 max-md:sticky max-md:bottom-0 max-md:bg-card">
             <Button size="sm" className="flex-1" nativeButton={false} render={<Link href={`/projects/${id}`} />}>
               View details
               <ArrowRightIcon data-icon="inline-end" />

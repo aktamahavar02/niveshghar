@@ -13,15 +13,15 @@ import { useEffect, useState } from "react";
 
 import { trpc } from "@/utils/trpc";
 
-import { PAGE_SIZE, type SortKey } from "./constants";
+import { AREA_SHORTCUTS, PAGE_SIZE, type SortKey } from "./constants";
 import { activeFilterCount, EMPTY_FILTERS, type FilterState, toCriteria } from "./filters";
-import { readPreferences, savePreferences } from "./map-state";
+import { readPreferences, savePreferences, setPendingPlace } from "./map-state";
+import MobileSearch from "./mobile-search";
 import ProjectRow from "./project-row";
 import PropertyFilters from "./property-filters";
 import SortSelect from "./sort-select";
 import { useAreaUnit } from "./use-area-unit";
 
-const SUGGESTIONS = ["Bopal", "Satellite", "Gota", "Adajan", "Alkapuri", "Kalawad Road"];
 /** The counts do not depend on the zoom, but the search query needs one. */
 const COUNTS_ZOOM = 7;
 
@@ -79,19 +79,47 @@ export default function HomeList({ q }: { q: string }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold">Find a property in Gujarat</h1>
+          <h1 className="text-2xl font-semibold max-md:text-xl">Find a property in Gujarat</h1>
           <p className="text-sm text-muted-foreground">Search RERA-registered projects, then explore them on the map.</p>
+        </div>
+
+        {/* Stays in reach while scrolling the list. */}
+        <div className="sticky top-0 z-20 -mx-4 -my-2 flex gap-1.5 bg-background px-4 py-2 md:hidden">
+          <MobileSearch
+            className="min-w-0 flex-1"
+            value={q}
+            initial={q}
+            onClear={() => {
+              setDraft("");
+              router.push("/");
+            }}
+            onPlace={(place) => {
+              setPendingPlace(place);
+              router.push("/map");
+            }}
+            onProject={(project) => router.push(`/projects/${project.id}`)}
+            onSubmit={(next) => router.push(`/?q=${encodeURIComponent(next)}`)}
+          />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Open map"
+            nativeButton={false}
+            render={<Link href={mapHref} />}
+          >
+            <MapIcon />
+          </Button>
         </div>
 
         <form
           role="search"
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-2 max-md:hidden"
           onSubmit={(e) => {
             e.preventDefault();
             router.push(typed ? `/?q=${encodeURIComponent(typed)}` : "/");
           }}
         >
-          <InputGroup className="h-10 min-w-56 flex-1">
+          <InputGroup className="h-10 min-w-56 flex-1 max-md:basis-full">
             <InputGroupAddon>
               <SearchIcon />
             </InputGroupAddon>
@@ -117,18 +145,18 @@ export default function HomeList({ q }: { q: string }) {
               </InputGroupAddon>
             )}
           </InputGroup>
-          <Button type="submit" size="lg" className="h-10">
+          <Button type="submit" size="lg" className="h-10 max-md:h-10 max-md:flex-1">
             Search
           </Button>
           {/* Carries what was typed. With nothing typed, it opens the whole map. */}
-          <Button variant="outline" size="lg" className="h-10" nativeButton={false} render={<Link href={mapHref} />}>
+          <Button variant="outline" size="lg" className="h-10 max-md:h-10 max-md:flex-1" nativeButton={false} render={<Link href={mapHref} />}>
             <MapIcon data-icon="inline-start" />
             Open map
           </Button>
         </form>
 
-        <div className="flex flex-wrap gap-1.5">
-          {SUGGESTIONS.map((s) => (
+        <div className="flex flex-wrap gap-1.5 max-md:hidden">
+          {AREA_SHORTCUTS.map((s) => (
             <Button key={s} variant="outline" size="xs" nativeButton={false} render={<Link href={`/?q=${encodeURIComponent(s)}`} />}>
               {s}
             </Button>
@@ -144,8 +172,12 @@ export default function HomeList({ q }: { q: string }) {
               active={active}
               onChange={setFilters}
               onClear={() => setFilters(EMPTY_FILTERS)}
-              className="lg:max-h-[calc(100vh-2rem)]"
+              className="max-md:max-h-none lg:max-h-[calc(100vh-2rem)]"
             />
+            {/* On phones the panel pushes the Filters button down the page, so it closes from here. */}
+            <Button className="mt-2 w-full md:hidden" onClick={() => setPanelOpen(false)}>
+              {loading || updating ? "Loading projects…" : `Show ${matching.toLocaleString("en-IN")} projects`}
+            </Button>
           </aside>
 
           <section className="flex min-w-0 flex-col gap-3">
@@ -160,7 +192,7 @@ export default function HomeList({ q }: { q: string }) {
                 Filters
                 {active > 0 && <Badge>{active}</Badge>}
               </Button>
-              <p role="status" className="flex min-w-40 flex-1 items-center gap-2 text-sm text-muted-foreground">
+              <p role="status" className="flex min-w-40 flex-1 items-center gap-2 text-sm text-muted-foreground max-md:order-last max-md:basis-full">
                 {(loading || updating) && <Loader2Icon className="size-3.5 shrink-0 animate-spin" aria-hidden />}
                 <span className="min-w-0">
                   {error
@@ -173,7 +205,7 @@ export default function HomeList({ q }: { q: string }) {
                   {!loading && !updating && hidden > 0 && ` · ${hidden.toLocaleString("en-IN")} hidden by filters`}
                 </span>
               </p>
-              <div className="w-56 max-w-full">
+              <div className="w-56 max-w-full max-md:w-auto max-md:min-w-0 max-md:flex-1">
                 <SortSelect value={sort} searching={!!q} onChange={setSort} />
               </div>
             </div>

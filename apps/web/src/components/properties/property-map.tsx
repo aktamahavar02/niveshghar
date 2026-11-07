@@ -8,6 +8,7 @@ import type { Bounds, LatLng, MapCamera, MapMarker, SettledView } from "@/compon
 import { colorFor, hasLocation, type InventoryMap, inrCompact, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import type { MapView } from "./map-state";
 import type { Place } from "./place-search";
+import { MY_LOCATION_ID } from "./use-my-location";
 import { useAreaUnit } from "./use-area-unit";
 import type { MapCluster, Property } from "./types";
 
@@ -181,7 +182,7 @@ export default function PropertyMap({
         : { id: `${CLUSTER_PREFIX}${c.key}`, lat: c.lat, lng: c.lng, color: CLUSTER_COLOR, kind: "cluster", count: c.count },
     );
   }
-  if (place) markers.push({ id: place.id, lat: place.lat, lng: place.lng, color: RING_COLOR, kind: "place" });
+  if (place) markers.push({ id: place.id, lat: place.lat, lng: place.lng, color: RING_COLOR, kind: place.id === MY_LOCATION_ID ? "me" : "place" });
   if (selected?.lat != null && selected.lng != null) {
     markers.push({ id: String(selected.id), lat: selected.lat, lng: selected.lng, color: RING_COLOR, kind: "ring" });
   }
@@ -241,7 +242,7 @@ export default function PropertyMap({
 
       {hover && (
         <div
-          className="pointer-events-none absolute z-[1100] w-72 border bg-popover p-3 text-popover-foreground shadow-lg"
+          className="pointer-events-none absolute z-[1100] w-72 border max-md:hidden bg-popover p-3 text-popover-foreground shadow-lg"
           style={{ left: hover.x + 16, top: hover.y + 16 }}
         >
           <div className="mb-1 flex items-center gap-2">

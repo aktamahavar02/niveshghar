@@ -1,9 +1,23 @@
+import type { PlaceSuggestion } from "@niveshghar/api/rera/types";
 import { z } from "zod";
 
 import { sortOptions, type SortKey } from "./constants";
 import { EMPTY_FILTERS, filterState } from "./filters";
 
 const KEY = "niveshghar:map-state";
+
+/** A place picked just before opening the map, kept until the map has loaded and can fly there. */
+const PENDING_PLACE_MS = 10_000;
+let pendingPlace: { place: PlaceSuggestion; at: number } | null = null;
+
+export function setPendingPlace(place: PlaceSuggestion) {
+  pendingPlace = { place, at: Date.now() };
+}
+
+/** Does not clear it, because React may run the reading effect twice. It expires on its own. */
+export function readPendingPlace(): PlaceSuggestion | null {
+  return pendingPlace && Date.now() - pendingPlace.at < PENDING_PLACE_MS ? pendingPlace.place : null;
+}
 
 const mapView = z.object({
   lat: z.number().min(-90).max(90),

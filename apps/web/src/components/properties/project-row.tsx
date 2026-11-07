@@ -42,7 +42,7 @@ export default function ProjectRow({
           e.preventDefault();
           onSelect(p);
         }}
-        className="flex w-full flex-col gap-1 border-b py-2.5 pr-10 pl-3 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none aria-[current]:bg-muted"
+        className="flex w-full flex-col gap-1 border-b py-2.5 pr-10 pl-3 max-md:pr-12 text-left hover:bg-muted focus-visible:bg-muted focus-visible:outline-none aria-[current]:bg-muted"
       >
         <span className="flex items-center gap-2">
           <TypeDot color={colorFor(p.projectType)} />
@@ -57,7 +57,7 @@ export default function ProjectRow({
           <span className="truncate">{p.address ?? "No address"}</span>
           {!hasLocation(p) && <span className="shrink-0">· not on map</span>}
         </span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5 max-md:flex-wrap">
           <Badge variant="secondary" className="font-semibold text-primary">
             {startingCost(p) == null
               ? "Price n/a"
@@ -73,7 +73,7 @@ export default function ProjectRow({
               ₹{pricePerArea(p, unit)!.toLocaleString("en-IN")}/{AREA_UNIT_INFO[unit].short}
             </Badge>
           )}
-          <span className="truncate text-xs text-muted-foreground">{p.promoter ?? "—"}</span>
+          <span className="truncate text-xs text-muted-foreground max-md:basis-full">{p.promoter ?? "—"}</span>
         </span>
       </Link>
     </li>

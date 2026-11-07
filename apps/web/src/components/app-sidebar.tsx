@@ -22,12 +22,15 @@ import UserMenu from "./user-menu";
 
 const STORAGE_KEY = "niveshghar:app-sidebar-collapsed";
 
-const NAV = [
+export const NAV = [
   { href: "/", label: "Home", icon: HomeIcon },
   { href: "/map", label: "Map", icon: MapIcon },
   { href: "/saved", label: "Saved", icon: BookmarkIcon },
   { href: "/compare", label: "Compare", icon: GitCompareIcon },
 ] as const;
+
+export const isNavActive = (href: string, pathname: string) =>
+  href === "/" ? pathname === "/" || pathname.startsWith("/projects") : pathname.startsWith(href);
 
 /** From the README roadmap. Shown disabled until they exist. */
 const COMING_SOON = [
@@ -56,7 +59,7 @@ export default function AppSidebar() {
   return (
     <aside
       className={cn(
-        "flex h-full shrink-0 flex-col gap-2 border-r bg-background p-2 transition-[width] duration-150",
+        "hidden h-full shrink-0 flex-col gap-2 border-r bg-background p-2 transition-[width] duration-150 md:flex",
         collapsed ? "w-14" : "w-48",
       )}
     >
@@ -80,7 +83,7 @@ export default function AppSidebar() {
 
       <nav className="flex min-h-0 flex-1 flex-col gap-1">
         {NAV.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" || pathname.startsWith("/projects") : pathname.startsWith(href);
+          const active = isNavActive(href, pathname);
           return (
             <Button
               key={href}

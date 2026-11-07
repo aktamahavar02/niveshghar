@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { clusterLabel, clusterRadius, flightPath, pixelDistance } from "./geo";
 import type { CameraView, MapCamera, MapCanvasProps, MapMarker, SettledView } from "./types";
+import { MY_LOCATION_COLOR } from "./types";
 
 const MAP_TYPE_KEY = "niveshghar:map-type";
 const MAP_TYPES = ["roadmap", "satellite", "hybrid", "terrain"];
@@ -109,6 +110,12 @@ function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOpti
         zIndex: 5,
         clickable: false,
         icon: { path: circle, scale: 7, fillColor: "#fff", fillOpacity: 1, strokeColor: RING_COLOR, strokeWeight: 2 },
+      };
+    case "me":
+      return {
+        zIndex: 6,
+        clickable: false,
+        icon: { path: circle, scale: 8, fillColor: MY_LOCATION_COLOR, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 },
       };
     default:
       return {};
@@ -249,6 +256,8 @@ export default function GoogleMap(props: MapCanvasProps) {
       .then(() => {
         if (cancelled) return;
         const { start, scrollZoom = true } = latest.current;
+        // Phones pinch to zoom, and the wide type bar and street view peg do not fit or work by touch.
+        const narrow = window.matchMedia("(max-width: 767px)").matches;
         const instance = new google.maps.Map(el, {
           center: start.center,
           zoom: start.zoom,
@@ -258,13 +267,14 @@ export default function GoogleMap(props: MapCanvasProps) {
           mapTypeId: readMapType(),
           mapTypeControl: true,
           mapTypeControlOptions: {
-            style: google.maps.MapTypeControlStyle.HORIZONTAL_BAR,
-            position: google.maps.ControlPosition.BOTTOM_LEFT,
+            style: narrow ? google.maps.MapTypeControlStyle.DROPDOWN_MENU : google.maps.MapTypeControlStyle.HORIZONTAL_BAR,
+            // This menu always opens downward, so at the bottom of the map it would be cut off.
+            position: narrow ? google.maps.ControlPosition.RIGHT_TOP : google.maps.ControlPosition.BOTTOM_LEFT,
             mapTypeIds: MAP_TYPES,
           },
-          zoomControl: true,
+          zoomControl: !narrow,
           zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM },
-          streetViewControl: true,
+          streetViewControl: !narrow,
           streetViewControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM },
           fullscreenControl: false,
           rotateControl: false,

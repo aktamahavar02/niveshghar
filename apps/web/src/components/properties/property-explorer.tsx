@@ -1,7 +1,8 @@
 "use client";
+import { Badge } from "@niveshghar/ui/components/badge";
 import { Button } from "@niveshghar/ui/components/button";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Loader2Icon, PanelLeftIcon } from "lucide-react";
+import { ListIcon, Loader2Icon, LocateFixedIcon, MapIcon, PanelLeftIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -10,7 +11,8 @@ import { trpc } from "@/utils/trpc";
 
 import { hasLocation, PAGE_SIZE, type SortKey, sortProperties } from "./constants";
 import { activeFilterCount, EMPTY_FILTERS, type FilterState, toCriteria } from "./filters";
-import { patchSlot, readPreferences, readSlot, savePreferences, scopeFor } from "./map-state";
+import { patchSlot, readPendingPlace, readPreferences, readSlot, savePreferences, scopeFor, setPendingPlace } from "./map-state";
+import MobileSearch from "./mobile-search";
 import PlaceSearch, { type Place } from "./place-search";
 import { boundsOf } from "@/components/map/geo";
 
@@ -19,6 +21,7 @@ import PropertyPreview from "./property-preview";
 import PropertySidebar from "./property-sidebar";
 import { useAreaUnit } from "./use-area-unit";
 import { useDebounced } from "./use-debounced";
+import { useMyLocation } from "./use-my-location";
 
 type View = { zoom: number; bbox: { south: number; north: number; west: number; east: number } };
 
@@ -36,6 +39,8 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   // This component only runs in the browser (see property-map-loader), so storage is safe to read here.
   const [remembered] = useState(readPreferences);
   const [collapsed, setCollapsed] = useState(remembered.collapsed);
+  // Phones show the list or the map, not both. Saved projects start on the list, the map on the map.
+  const [mobileList, setMobileList] = useState(savedMode);
   const [sort, setSort] = useState<SortKey>(remembered.sort);
   const [panelOpen, setPanelOpen] = useState(remembered.panelOpen);
   const [filters, setFilters] = useState<FilterState>(remembered.filters);
@@ -58,8 +63,9 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   // Each search, the whole map and the Saved tab keep their own open project.
   useEffect(() => setSelectedId(readSlot(scope).selectedId ?? null), [scope]);
 
-  // A place belongs to the open map. Coming back to it from a search must not fly there again.
-  useEffect(() => setPlace(null), [scope]);
+  // A place belongs to the open map. Coming back to it from a search must not fly there again,
+  // unless one was picked on the way here.
+  useEffect(() => setPlace(readPendingPlace()), [scope]);
 
   // The URL owns the search, so back, forward and shared links land on the same results.
   useEffect(() => setDraft(q), [q]);
@@ -116,6 +122,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   const select = (p: MapPick) => {
     setSelectedId(p.id);
     setPicked(p);
+    setMobileList(false);
     if (p.lat != null && p.lng != null) setFocus({ lat: p.lat, lng: p.lng });
     patchSlot(scope, { selectedId: p.id });
   };
@@ -129,6 +136,19 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
     patchSlot(scope, { selectedId: null });
   };
 
+  /** Only the open map follows a place, so a search has to give way to it first. */
+  const goToPlace = (next: Place) => {
+    closePreview();
+    setMobileList(false);
+    if (browsing) {
+      setPlace(next);
+      return;
+    }
+    setPendingPlace(next);
+    router.push("/map");
+  };
+  const { locating, locate } = useMyLocation(goToPlace);
+
   const submit = () => {
     if (savedMode) return;
     const next = draft.trim();
@@ -141,7 +161,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
   };
 
   return (
-    <div className="flex h-full w-full">
+    <div className="flex h-full w-full max-md:relative max-md:isolate max-md:flex-col">
       <PropertySidebar
         mode={mode}
         browsing={browsing}
@@ -178,6 +198,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
         total={savedMode ? savedMarkers.length : (data?.counts.total ?? 0)}
         flaggedCount={savedMode ? savedResults.length - located.length : (data?.counts.unlocated ?? 0)}
         collapsed={collapsed}
+        mobileList={mobileList}
       />
       <div className="relative isolate min-w-0 flex-1">
         <PropertyMap
@@ -209,7 +230,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
           <div
             role="status"
             aria-live="polite"
-            className="pointer-events-none absolute top-3 left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-2 border bg-background px-3 py-1.5 text-xs shadow-md"
+            className="pointer-events-none absolute top-3 left-1/2 z-[1000] whitespace-nowrap max-md:top-3 max-md:left-3 max-md:translate-x-0 flex -translate-x-1/2 items-center gap-2 border bg-background px-3 py-1.5 text-xs shadow-md"
           >
             <Loader2Icon className="size-3.5 animate-spin" />
             {loading ? "Loading projects…" : "Updating projects…"}
@@ -219,7 +240,7 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
         <Button
           variant="outline"
           size="icon-lg"
-          className="absolute top-0 left-0 z-[1000] rounded-l-none border-l-0 border-border bg-background shadow-md hover:bg-muted dark:border-border dark:bg-background dark:hover:bg-muted"
+          className="absolute top-0 left-0 z-[1000] rounded-l-none max-md:hidden border-l-0 border-border bg-background shadow-md hover:bg-muted dark:border-border dark:bg-background dark:hover:bg-muted"
           aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((c) => !c)}
@@ -227,6 +248,71 @@ export default function PropertyExplorer({ mode, q }: { mode: "map" | "saved"; q
           <PanelLeftIcon />
         </Button>
       </div>
+      {/* Below the map rather than over it, so the map's logo and terms stay visible as Google requires. */}
+      {!savedMode && (
+        <div className="flex h-14 shrink-0 items-center gap-1.5 border-t bg-background px-2 md:hidden">
+          <MobileSearch
+            className="min-w-0 flex-1"
+            value={place?.name ?? q}
+            initial={q}
+            onClear={() => {
+              if (place) setPlace(null);
+              else clear();
+            }}
+            onPlace={goToPlace}
+            onProject={select}
+            onSubmit={(next) => router.push(`/map?q=${encodeURIComponent(next)}`)}
+          />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Show projects near my location"
+            disabled={locating}
+            onClick={locate}
+          >
+            {locating ? <Loader2Icon className="animate-spin" /> : <LocateFixedIcon />}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="relative"
+            aria-label="Filters"
+            aria-expanded={mobileList && panelOpen}
+            onClick={() => {
+              if (mobileList && panelOpen) {
+                setPanelOpen(false);
+                return;
+              }
+              setPanelOpen(true);
+              setMobileList(true);
+            }}
+          >
+            <SlidersHorizontalIcon />
+            {activeFilterCount(filters, unit) > 0 && (
+              <Badge className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1">{activeFilterCount(filters, unit)}</Badge>
+            )}
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={mobileList ? "Show map" : "Show list"}
+            onClick={() => setMobileList(!mobileList)}
+          >
+            {mobileList ? <MapIcon /> : <ListIcon />}
+          </Button>
+        </div>
+      )}
+      {/* The sheet covers this spot while a project is open, and has its own close button. */}
+      {savedMode && (mobileList || selectedId == null) && (
+        <Button
+          size="lg"
+          className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2 shadow-lg active:not-aria-[haspopup]:-translate-x-1/2 md:hidden"
+          onClick={() => setMobileList(!mobileList)}
+        >
+          {mobileList ? <MapIcon data-icon="inline-start" /> : <ListIcon data-icon="inline-start" />}
+          {mobileList ? "Show map" : "Show list"}
+        </Button>
+      )}
     </div>
   );
 }
