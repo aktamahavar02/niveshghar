@@ -22,7 +22,14 @@ import type {
   SearchInput,
   SearchResult,
 } from "./types";
-import { DETAIL_REFRESH_DAYS, KNOWN_TYPES, MAX_RATE_PER_SQM, MIN_RATE_PER_SQM, OTHER_TYPE, RECENT_FROM } from "./types";
+import {
+  DETAIL_REFRESH_DAYS,
+  KNOWN_TYPES,
+  MAX_RATE_PER_SQM,
+  MIN_RATE_PER_SQM,
+  OTHER_TYPE,
+  RECENT_FROM,
+} from "./types";
 
 type DbOrTx = typeof db;
 
@@ -329,7 +336,9 @@ type Scope = { where: SQL; rank: SQL | null; closeMatch: boolean };
  * order and ignoring punctuation and case ("shela west" finds "West Gate, Shela"). Best matches come first.
  * When nothing matches and pg_trgm is installed, it falls back to the closest spellings (`closeMatch`).
  */
-async function resolveScope(input: Pick<SearchInput, "bbox" | "query">): Promise<Scope> {
+async function resolveScope(
+  input: Pick<SearchInput, "bbox" | "query">,
+): Promise<Scope> {
   const tokens = searchTokens(input.query ?? "");
   if (!input.query?.trim()) {
     const b = input.bbox;
@@ -340,7 +349,8 @@ async function resolveScope(input: Pick<SearchInput, "bbox" | "query">): Promise
     };
   }
   // One letter would match nearly every project: the screen asks for more instead.
-  if ([...tokens.join("")].length < 2) return { where: sql`false`, rank: null, closeMatch: false };
+  if ([...tokens.join("")].length < 2)
+    return { where: sql`false`, rank: null, closeMatch: false };
 
   const phrase = tokens.join(" ");
   const every = (text: SQL) =>
@@ -359,7 +369,9 @@ async function resolveScope(input: Pick<SearchInput, "bbox" | "query">): Promise
     + (case when ${normalized(sql`coalesce(p.promoter_name, '')`)} like ${`%${phrase}%`} then 60 else 0 end)
     + (case when p.lat is not null and not p.bad_coordinates then 5 else 0 end)
   )`;
-  const found = await db.execute(sql`select exists (select 1 from project p where ${where}) as found`);
+  const found = await db.execute(
+    sql`select exists (select 1 from project p where ${where}) as found`,
+  );
   if ((found.rows[0] as { found: boolean }).found || !(await hasTrigram())) {
     return { where, rank, closeMatch: false };
   }
@@ -372,7 +384,9 @@ async function resolveScope(input: Pick<SearchInput, "bbox" | "query">): Promise
     tokens.map((t) => sql`word_similarity(${t}, ${haystack})`),
     sql` + `,
   );
-  const any = await db.execute(sql`select exists (select 1 from project p where ${close}) as found`);
+  const any = await db.execute(
+    sql`select exists (select 1 from project p where ${close}) as found`,
+  );
   return {
     where: close,
     rank: sql`(${score})`,
@@ -402,13 +416,20 @@ const LATEST_INVENTORY = sql`
 /** The sidebar's filters, for use where `p` and `i` (LATEST_INVENTORY) are in the query. */
 function filterWhere(c: ProjectCriteria): SQL {
   const parts: SQL[] = [sql`true`];
-  if (c.types.length) parts.push(sql`${TYPE_KEY} in (${sql.join(c.types.map((t) => sql`${t}`), sql`, `)})`);
+  if (c.types.length)
+    parts.push(
+      sql`${TYPE_KEY} in (${sql.join(
+        c.types.map((t) => sql`${t}`),
+        sql`, `,
+      )})`,
+    );
   // A project with no usable value cannot be said to match, so it drops out while the filter is on.
   if (c.budgetMin != null) parts.push(sql`p.cost_high >= ${c.budgetMin}`);
   if (c.budgetMax != null) parts.push(sql`p.cost_low <= ${c.budgetMax}`);
   if (c.sizeMinM2 != null) parts.push(sql`p.area_high_m2 >= ${c.sizeMinM2}`);
   if (c.sizeMaxM2 != null) parts.push(sql`p.area_low_m2 <= ${c.sizeMaxM2}`);
-  if (c.possessionByYear != null) parts.push(sql`p.possession_year <= ${c.possessionByYear}`);
+  if (c.possessionByYear != null)
+    parts.push(sql`p.possession_year <= ${c.possessionByYear}`);
   if (c.hideFullyBooked) parts.push(sql`not coalesce(${FULLY_BOOKED}, false)`);
   if (c.recentOnly) parts.push(sql`coalesce(${IS_RECENT}, false)`);
   return sql.join(parts, sql` and `);
@@ -418,11 +439,16 @@ function filterWhere(c: ProjectCriteria): SQL {
 const MAX_MARKERS = 250;
 /** From here in, a viewport is small enough to always show the projects themselves. */
 const ALWAYS_MARKERS_ZOOM = 15;
+/** Phones lag with far fewer markers. Their smaller screen also fits fewer projects at any zoom. */
+const COMPACT_MAX_MARKERS = 100;
+const COMPACT_ALWAYS_MARKERS_ZOOM = 17;
 /** Width of a group on screen, in pixels. */
 const CLUSTER_PX = 80;
 
 /** Counts for the sidebar, and what the map needs: real projects when there are few enough, else groups. */
-export async function readMapData(input: SearchInput): Promise<Omit<SearchResult, "flagged">> {
+export async function readMapData(
+  input: SearchInput,
+): Promise<Omit<SearchResult, "flagged">> {
   const scope = await resolveScope(input);
   const filtered = filterWhere(input.criteria);
   const counted = await db.execute(sql`
@@ -440,7 +466,12 @@ export async function readMapData(input: SearchInput): Promise<Omit<SearchResult
     group by 1
   `);
 
-  const counts: SearchResult["counts"] = { total: 0, matching: 0, unlocated: 0, byType: {} };
+  const counts: SearchResult["counts"] = {
+    total: 0,
+    matching: 0,
+    unlocated: 0,
+    byType: {},
+  };
   let located = 0;
   const box: Bounds = { south: 90, north: -90, west: 180, east: -180 };
   for (const r of counted.rows as Record<string, any>[]) {
@@ -459,7 +490,12 @@ export async function readMapData(input: SearchInput): Promise<Omit<SearchResult
   const bounds = located > 0 ? box : null;
 
   const searching = !!input.query?.trim();
-  const grouped = located > MAX_MARKERS && (searching || input.zoom < ALWAYS_MARKERS_ZOOM);
+  const maxMarkers = input.compact ? COMPACT_MAX_MARKERS : MAX_MARKERS;
+  const alwaysMarkersZoom = input.compact
+    ? COMPACT_ALWAYS_MARKERS_ZOOM
+    : ALWAYS_MARKERS_ZOOM;
+  const grouped =
+    located > maxMarkers && (searching || input.zoom < alwaysMarkersZoom);
   const base = { counts, bounds, closeMatch: scope.closeMatch };
   if (grouped) {
     return {
@@ -471,7 +507,12 @@ export async function readMapData(input: SearchInput): Promise<Omit<SearchResult
     };
   }
 
-  const rows = await projectRows(sql`${scope.where} and ${filtered}`, sql`p.id`, sql``, true);
+  const rows = await projectRows(
+    sql`${scope.where} and ${filtered}`,
+    sql`p.id`,
+    sql``,
+    true,
+  );
   const inventory: Record<string, Inventory> = {};
   for (const r of rows) if (r.inventory) inventory[r.project.id] = r.inventory;
   return {
@@ -491,7 +532,11 @@ export async function readMapData(input: SearchInput): Promise<Omit<SearchResult
  * One row per grid cell. The cells are fixed to the world and a viewport is widened to whole cells, so each
  * group holds the same projects and stays in place while the map pans.
  */
-async function readClusters(scope: Scope, input: SearchInput, filtered: SQL): Promise<MapCluster[]> {
+async function readClusters(
+  scope: Scope,
+  input: SearchInput,
+  filtered: SQL,
+): Promise<MapCluster[]> {
   const cell = (360 / 2 ** Math.round(input.zoom)) * (CLUSTER_PX / 256);
   const b = input.query?.trim() ? null : input.bbox;
   const where = b
@@ -520,7 +565,12 @@ async function readClusters(scope: Scope, input: SearchInput, filtered: SQL): Pr
       count: r.count,
       lat: Number(r.lat),
       lng: Number(r.lng),
-      bounds: { south: Number(r.south), north: Number(r.north), west: Number(r.west), east: Number(r.east) },
+      bounds: {
+        south: Number(r.south),
+        north: Number(r.north),
+        west: Number(r.west),
+        east: Number(r.east),
+      },
       projectId: single ? Number(r.project_id) : null,
       projectType: single ? (r.project_type as string | null) : null,
     };
@@ -550,7 +600,10 @@ function listOrder(sort: ListSort, rank: SQL | null): SQL {
 
 /** One page of a project list. Only a map viewport leaves out projects with no map location. */
 export async function readProjectList(
-  input: Pick<SearchInput, "bbox" | "query" | "criteria"> & { sort: ListSort; offset: number },
+  input: Pick<SearchInput, "bbox" | "query" | "criteria"> & {
+    sort: ListSort;
+    offset: number;
+  },
 ): Promise<ProjectListPage> {
   const scope = await resolveScope(input);
   const rows = await projectRows(
@@ -566,7 +619,8 @@ export async function readProjectList(
   return {
     items: page.map((r) => r.project),
     inventory,
-    nextOffset: rows.length > LIST_PAGE_SIZE ? input.offset + LIST_PAGE_SIZE : null,
+    nextOffset:
+      rows.length > LIST_PAGE_SIZE ? input.offset + LIST_PAGE_SIZE : null,
   };
 }
 

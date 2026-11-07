@@ -88,9 +88,16 @@ export type SearchInput = {
   query?: string;
   zoom: number;
   criteria: ProjectCriteria;
+  /** A phone asking: switch to grouped counts sooner. */
+  compact?: boolean;
 };
 
-export type Bounds = { south: number; north: number; west: number; east: number };
+export type Bounds = {
+  south: number;
+  north: number;
+  west: number;
+  east: number;
+};
 
 /** Several projects shown as one count, when too many are in view to draw separately. */
 export type MapCluster = {
@@ -128,7 +135,15 @@ export type SearchResult = {
   closeMatch: boolean;
 };
 
-export const LIST_SORTS = ["relevance", "cost-asc", "cost-desc", "ppsf-asc", "ppsf-desc", "sold-desc", "sold-asc"] as const;
+export const LIST_SORTS = [
+  "relevance",
+  "cost-asc",
+  "cost-desc",
+  "ppsf-asc",
+  "ppsf-desc",
+  "sold-desc",
+  "sold-asc",
+] as const;
 export type ListSort = (typeof LIST_SORTS)[number];
 
 /** One page of the sidebar list. */
