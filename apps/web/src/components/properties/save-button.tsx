@@ -2,10 +2,11 @@
 import { Button } from "@niveshghar/ui/components/button";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { BookmarkIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
+import { loginHref } from "@/lib/login-redirect";
 import { queryClient, trpc } from "@/utils/trpc";
 
 /** Save or unsave a project. `labelled` shows text, for the details panel; otherwise it is icon only. */
@@ -19,6 +20,7 @@ export default function SaveButton({
   className?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { data: session } = authClient.useSession();
   const signedIn = !!session;
   const idsKey = trpc.rera.savedIds.queryKey();
@@ -51,7 +53,7 @@ export default function SaveButton({
 
   const toggle = () => {
     if (!signedIn) {
-      toast("Login to save properties", { action: { label: "Login", onClick: () => router.push("/login") } });
+      toast("Login to save properties", { action: { label: "Login", onClick: () => router.push(loginHref(pathname)) } });
       return;
     }
     mutation.mutate({ id: projectId, saved: !saved });

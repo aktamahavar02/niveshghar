@@ -1,4 +1,4 @@
-import { Button } from "@niveshghar/ui/components/button";
+import { Button, buttonVariants } from "@niveshghar/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,9 +10,10 @@ import {
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { CircleUserIcon, LogInIcon, LogOutIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { authClient } from "@/lib/auth-client";
+import { loginHref } from "@/lib/login-redirect";
 import { queryClient } from "@/utils/trpc";
 
 import UserAvatar from "./user-avatar";
@@ -24,8 +25,10 @@ export function useSignOut() {
     authClient.signOut({
       fetchOptions: {
         onSuccess: () => {
-          queryClient.resetQueries();
+          // Leave first, then drop the cache: resetting while a signed-in page is still mounted refetches its
+          // queries, which now fail with "Authentication required".
           router.push("/");
+          queryClient.clear();
         },
       },
     });
@@ -34,6 +37,7 @@ export function useSignOut() {
 
 export default function UserMenu({ collapsed }: { collapsed: boolean }) {
   const signOut = useSignOut();
+  const pathname = usePathname();
   const { data: session, isPending } = authClient.useSession();
 
   if (isPending) {
@@ -42,17 +46,19 @@ export default function UserMenu({ collapsed }: { collapsed: boolean }) {
 
   if (!session) {
     return (
-      <Button
-        variant="ghost"
-        size={collapsed ? "icon-lg" : "lg"}
-        className={collapsed ? "self-center" : "justify-start"}
+      <Link
+        href={pathname.startsWith("/login") ? "/login" : loginHref(pathname)}
+        aria-label="Login"
         title={collapsed ? "Login" : undefined}
-        nativeButton={false}
-        render={<Link href="/login" aria-label="Login" />}
+        className={buttonVariants({
+          variant: "ghost",
+          size: collapsed ? "icon-lg" : "lg",
+          className: collapsed ? "self-center" : "justify-start",
+        })}
       >
         <LogInIcon data-icon={collapsed ? undefined : "inline-start"} />
         {!collapsed && "Login"}
-      </Button>
+      </Link>
     );
   }
 

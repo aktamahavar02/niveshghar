@@ -40,6 +40,8 @@ export type MapCanvasProps = {
   outlines?: MapOutline[];
   /** Off where the map sits in a scrolling page, so it does not capture page scrolling. */
   scrollZoom?: boolean;
+  /** Google only: open in this map type instead of the one last picked. */
+  mapType?: "satellite" | "hybrid";
   onReady?: (camera: MapCamera) => void;
   /** Every time the map settles, including the first time. */
   onViewChange?: (view: SettledView) => void;

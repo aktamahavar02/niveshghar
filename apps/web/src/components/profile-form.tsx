@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import z from "zod";
 
 import { authClient } from "@/lib/auth-client";
+import { loginHref } from "@/lib/login-redirect";
 import { queryClient, trpc } from "@/utils/trpc";
 
 import { AREA_UNIT_INFO, formatArea } from "./properties/constants";
@@ -140,10 +141,10 @@ function PreferencesCard() {
           className="gap-3"
         >
           {AREA_UNITS.map((u) => (
-            <Label key={u} className="flex items-center gap-2 text-sm font-normal">
+            <Label key={u} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-normal max-md:min-h-10">
               <RadioGroupItem value={u} />
               {AREA_UNIT_INFO[u].label}
-              <span className="text-muted-foreground">
+              <span className="whitespace-nowrap text-muted-foreground">
                 {AREA_UNIT_INFO[u].short} · 100 m² = {formatArea(100, u)}
               </span>
             </Label>
@@ -159,7 +160,7 @@ export default function ProfileForm() {
   const { data: session, isPending } = authClient.useSession();
 
   useEffect(() => {
-    if (!isPending && !session) router.replace("/login");
+    if (!isPending && !session) router.replace(loginHref("/profile"));
   }, [isPending, session, router]);
 
   return (

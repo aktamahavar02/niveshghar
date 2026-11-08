@@ -32,7 +32,7 @@ export default function ProjectRow({
   const unit = useAreaUnit();
   return (
     <li className="relative">
-      <SaveButton projectId={p.id} className="absolute top-1.5 right-1.5 z-10" />
+      <SaveButton projectId={p.id} className="absolute top-1.5 right-1.5 z-10 max-md:size-10" />
       <Link
         href={`/projects/${p.id}`}
         aria-current={current ? "true" : undefined}
@@ -57,7 +57,7 @@ export default function ProjectRow({
           <span className="truncate">{p.address ?? "No address"}</span>
           {!hasLocation(p) && <span className="shrink-0">· not on map</span>}
         </span>
-        <span className="flex items-center gap-1.5 max-md:flex-wrap">
+        <span className="flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary" className="font-semibold text-primary">
             {startingCost(p) == null
               ? "Price n/a"

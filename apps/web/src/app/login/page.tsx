@@ -1,16 +1,9 @@
-"use client";
+import type { Metadata } from "next";
 
-import { useState } from "react";
+import LoginForms from "@/components/login-forms";
 
-import SignInForm from "@/components/sign-in-form";
-import SignUpForm from "@/components/sign-up-form";
+export const metadata: Metadata = { title: "Login · NiveshGhar" };
 
 export default function LoginPage() {
-  const [showSignIn, setShowSignIn] = useState(false);
-
-  return showSignIn ? (
-    <SignInForm onSwitchToSignUp={() => setShowSignIn(false)} />
-  ) : (
-    <SignUpForm onSwitchToSignIn={() => setShowSignIn(true)} />
-  );
+  return <LoginForms />;
 }

@@ -32,9 +32,9 @@ export function pixelDistance(a: LatLng, b: LatLng, zoom: number): number {
 }
 
 /** The centre that puts `target` this many pixels left of the middle of the map. */
-export function shiftedCenter(target: LatLng, zoom: number, shiftX: number): LatLng {
+export function shiftedCenter(target: LatLng, zoom: number, shiftX: number, shiftY = 0): LatLng {
   const p = project(target);
-  return unproject(p.x + shiftX / worldSize(zoom), p.y);
+  return unproject(p.x + shiftX / worldSize(zoom), p.y + shiftY / worldSize(zoom));
 }
 
 export function boundsOf(points: LatLng[]): Bounds {

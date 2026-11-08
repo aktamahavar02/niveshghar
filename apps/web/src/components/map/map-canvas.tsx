@@ -14,6 +14,13 @@ const LeafletMapView = dynamic(() => import("./leaflet-map"), { ssr: false, load
 /** Google once there is a key, OpenStreetMap otherwise, or whichever NEXT_PUBLIC_MAP_PROVIDER names. */
 const useGoogle = !!env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY && env.NEXT_PUBLIC_MAP_PROVIDER !== "leaflet";
 
-export default function MapCanvas(props: MapCanvasProps) {
-  return useGoogle ? <GoogleMapView {...props} /> : <LeafletMapView {...props} />;
+/** Whether a Google map can be shown here at all: a key exists and Google is not switched off. */
+export const GOOGLE_AVAILABLE = useGoogle;
+
+/**
+ * `provider="leaflet"` forces OpenStreetMap, for maps not worth a billed Google map load (Google charges per
+ * map created, whatever happens on it after).
+ */
+export default function MapCanvas({ provider, ...props }: MapCanvasProps & { provider?: "leaflet" }) {
+  return useGoogle && provider !== "leaflet" ? <GoogleMapView {...props} /> : <LeafletMapView {...props} />;
 }

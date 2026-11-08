@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import z from "zod";
 
 import { authClient } from "@/lib/auth-client";
+import { afterLogin } from "@/lib/login-redirect";
 
 import Loader from "./loader";
 
@@ -29,7 +30,7 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
         },
         {
           onSuccess: () => {
-            router.push("/");
+            router.push(afterLogin());
             toast.success("Sign up successful");
           },
           onError: (error) => {
@@ -71,12 +72,15 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
                 <Input
                   id={field.name}
                   name={field.name}
+                  autoComplete="name"
+                  aria-invalid={field.state.meta.errors.length > 0}
+                  aria-describedby={field.state.meta.errors.length > 0 ? `${field.name}-error` : undefined}
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
                 />
-                {field.state.meta.errors.map((error) => (
-                  <p key={error?.message} className="text-red-500">
+                {field.state.meta.errors.map((error, i) => (
+                  <p key={error?.message} id={i === 0 ? `${field.name}-error` : undefined} className="text-xs text-destructive">
                     {error?.message}
                   </p>
                 ))}
@@ -93,13 +97,16 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
                 <Input
                   id={field.name}
                   name={field.name}
+                  autoComplete="email"
+                  aria-invalid={field.state.meta.errors.length > 0}
+                  aria-describedby={field.state.meta.errors.length > 0 ? `${field.name}-error` : undefined}
                   type="email"
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
                 />
-                {field.state.meta.errors.map((error) => (
-                  <p key={error?.message} className="text-red-500">
+                {field.state.meta.errors.map((error, i) => (
+                  <p key={error?.message} id={i === 0 ? `${field.name}-error` : undefined} className="text-xs text-destructive">
                     {error?.message}
                   </p>
                 ))}
@@ -116,13 +123,16 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
                 <Input
                   id={field.name}
                   name={field.name}
+                  autoComplete="new-password"
+                  aria-invalid={field.state.meta.errors.length > 0}
+                  aria-describedby={field.state.meta.errors.length > 0 ? `${field.name}-error` : undefined}
                   type="password"
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
                 />
-                {field.state.meta.errors.map((error) => (
-                  <p key={error?.message} className="text-red-500">
+                {field.state.meta.errors.map((error, i) => (
+                  <p key={error?.message} id={i === 0 ? `${field.name}-error` : undefined} className="text-xs text-destructive">
                     {error?.message}
                   </p>
                 ))}
@@ -146,7 +156,6 @@ export default function SignUpForm({ onSwitchToSignIn }: { onSwitchToSignIn: () 
         <Button
           variant="link"
           onClick={onSwitchToSignIn}
-          className="text-indigo-600 hover:text-indigo-800"
         >
           Already have an account? Sign In
         </Button>

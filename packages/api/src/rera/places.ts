@@ -105,6 +105,17 @@ export async function projectPoints(): Promise<{ lat: number; lng: number }[]> {
   return rows as { lat: number; lng: number }[];
 }
 
+/** Map points and addresses of every project, for placing localities OpenStreetMap does not list. */
+export async function projectAddresses(): Promise<{ lat: number; lng: number; address: string }[]> {
+  const rows = await db
+    .select({ lat: project.lat, lng: project.lng, address: project.address })
+    .from(project)
+    .where(
+      and(isNotNull(project.lat), isNotNull(project.lng), isNotNull(project.address), eq(project.badCoordinates, false)),
+    );
+  return rows as { lat: number; lng: number; address: string }[];
+}
+
 /** Replaces the whole table in one transaction, so search never sees it half filled. */
 export async function replacePlaces(rows: (typeof t.place.$inferInsert)[]) {
   await db.transaction(async (tx) => {

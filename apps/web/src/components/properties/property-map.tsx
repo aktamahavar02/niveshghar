@@ -67,6 +67,18 @@ function FitOnce({
 const FOCUS_ZOOM = 16;
 /** Width of the preview card on the right; the project is centred in the free space beside it. */
 const PREVIEW_WIDTH = 344;
+/** The hover card is w-72 (288px); its height is about 170px with a two-line promoter. */
+const HOVER_SIZE = { width: 288, height: 170 };
+const HOVER_GAP = 16;
+
+function hoverPosition(at: { x: number; y: number }, map: { width: number; height: number } | undefined) {
+  const flipX = map && at.x + HOVER_GAP + HOVER_SIZE.width > map.width;
+  const flipY = map && at.y + HOVER_GAP + HOVER_SIZE.height > map.height;
+  return {
+    left: flipX ? at.x - HOVER_GAP - HOVER_SIZE.width : at.x + HOVER_GAP,
+    top: flipY ? Math.max(0, at.y - HOVER_GAP - HOVER_SIZE.height) : at.y + HOVER_GAP,
+  };
+}
 
 /**
  * When the user picks a project, fly to it in one continuous move: up and out, across, then down onto it,
@@ -79,9 +91,13 @@ function GlideToFocus({ camera, focus }: { camera: MapCamera | null; focus: LatL
     if (!camera || !focus) return;
     const view = camera.getView();
     const zoom = Math.min(camera.getMaxZoom(), Math.max(view.zoom, FOCUS_ZOOM));
-    // Shift the centre so the project sits in the middle of the uncovered area, if the map is wide enough.
-    const shift = camera.getSize().width > 760 ? PREVIEW_WIDTH / 2 : 0;
-    const center = shiftedCenter(focus, zoom, shift);
+    // Shift the centre so the project sits in the middle of the uncovered area: left of the card on wide
+    // screens, above the bottom sheet (up to 75% of the map tall) on phones.
+    const size = camera.getSize();
+    const phone = window.matchMedia("(max-width: 767px)").matches;
+    const center = phone
+      ? shiftedCenter(focus, zoom, 0, size.height * 0.35)
+      : shiftedCenter(focus, zoom, PREVIEW_WIDTH / 2);
 
     if (prefersReducedMotion()) {
       camera.setView(center, zoom);
@@ -243,7 +259,8 @@ export default function PropertyMap({
       {hover && (
         <div
           className="pointer-events-none absolute z-[1100] w-72 border max-md:hidden bg-popover p-3 text-popover-foreground shadow-lg"
-          style={{ left: hover.x + 16, top: hover.y + 16 }}
+          // Flips to the other side of the pointer near the right or bottom edge, so it stays on the map.
+          style={hoverPosition(hover, camera?.getSize())}
         >
           <div className="mb-1 flex items-center gap-2">
             <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: colorFor(hover.p.projectType) }} />

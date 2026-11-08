@@ -287,7 +287,7 @@ export default function PropertyExplorer({
         collapsed={collapsed}
         mobileList={mobileList}
       />
-      <div className="relative isolate min-w-0 flex-1">
+      <div className="@container relative isolate min-w-0 flex-1">
         <PropertyMap
           properties={markers}
           clusters={savedMode ? [] : (data?.clusters ?? [])}
@@ -327,7 +327,7 @@ export default function PropertyExplorer({
           <div
             role="status"
             aria-live="polite"
-            className="pointer-events-none absolute top-3 left-1/2 z-[1000] whitespace-nowrap max-md:top-3 max-md:left-3 max-md:translate-x-0 flex -translate-x-1/2 items-center gap-2 border bg-background px-3 py-1.5 text-xs shadow-md"
+            className="pointer-events-none absolute bottom-10 left-1/2 z-[1000] whitespace-nowrap max-md:top-3 max-md:bottom-auto max-md:left-3 max-md:translate-x-0 flex -translate-x-1/2 items-center gap-2 border bg-background px-3 py-1.5 text-xs shadow-md"
           >
             <Loader2Icon className="size-3.5 animate-spin" />
             {loading ? "Loading projects…" : "Updating projects…"}

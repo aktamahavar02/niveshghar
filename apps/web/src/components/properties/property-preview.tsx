@@ -20,6 +20,7 @@ import { trpc } from "@/utils/trpc";
 
 import { colorFor, formatAsOf, inrCompact, monthsSince, OVERDUE_AFTER_MONTHS, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import { photoUrl } from "./photos";
+import CompareButton from "./compare-button";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
 import { useAreaUnit } from "./use-area-unit";
@@ -53,7 +54,11 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
       // Escape in a search box or an open dropdown belongs to that control.
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [role=listbox], [role=combobox], [role=menu]")) return;
-      if (document.querySelector("[role=listbox], [role=menu]")) return;
+      // Only an open menu counts: Google's map type control keeps hidden ones inside the map at all times.
+      const openMenu = [...document.querySelectorAll("[role=listbox], [role=menu]")].some(
+        (el) => !el.closest(".gm-style") && el.getClientRects().length > 0,
+      );
+      if (openMenu) return;
       onClose();
     };
     document.addEventListener("keydown", onKeyDown);
@@ -62,14 +67,14 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
 
   const close = (
     <CardAction>
-      <Button variant="ghost" size="icon-sm" aria-label="Close preview" onClick={onClose}>
+      <Button variant="ghost" size="icon-sm" className="max-md:size-10" aria-label="Close preview" onClick={onClose}>
         <XIcon />
       </Button>
     </CardAction>
   );
 
   return (
-    <Card className="absolute top-3 right-3 z-[1000] max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain shadow-lg max-md:top-auto max-md:right-0 max-md:bottom-0 max-md:left-0 max-md:max-h-[75%] max-md:w-full max-md:max-w-none">
+    <Card className="absolute top-3 right-3 z-[1000] md:@max-[1100px]:top-14 max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain shadow-lg max-md:top-auto max-md:right-0 max-md:bottom-7 max-md:left-0 max-md:max-h-[75%] max-md:w-full max-md:max-w-none">
       {q.isPending ? (
         <>
           <CardHeader>
@@ -130,11 +135,12 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
             </dl>
           </CardContent>
           <CardFooter className="gap-2 max-md:sticky max-md:bottom-0 max-md:bg-card">
-            <Button size="sm" className="flex-1" nativeButton={false} render={<Link href={`/projects/${id}`} />}>
+            <Button size="sm" className="flex-1 max-md:h-10" nativeButton={false} render={<Link href={`/projects/${id}`} />}>
               View details
               <ArrowRightIcon data-icon="inline-end" />
             </Button>
-            <SaveButton projectId={id} labelled />
+            <CompareButton projectId={id} className="max-md:h-10" />
+            <SaveButton projectId={id} labelled className="max-md:h-10" />
           </CardFooter>
         </>
       )}

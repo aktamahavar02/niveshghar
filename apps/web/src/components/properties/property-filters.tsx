@@ -158,10 +158,10 @@ export default function PropertyFilters({
         />
       </div>
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex flex-col gap-2 max-md:gap-0">
         <legend className="pb-1.5 text-xs font-medium">Project type</legend>
         {TYPE_ORDER.map((type) => (
-          <Label key={type} className="flex items-center gap-2 text-sm font-normal">
+          <Label key={type} className="flex items-center gap-2 text-sm font-normal max-md:min-h-10">
             <Checkbox checked={filters.types.includes(type)} onCheckedChange={(on) => toggleType(type, on === true)} />
             <TypeDot color={colorForKey(type)} />
             {type}
@@ -170,13 +170,13 @@ export default function PropertyFilters({
         ))}
       </fieldset>
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex flex-col gap-2 max-md:gap-0">
         <legend className="pb-1.5 text-xs font-medium">Status</legend>
-        <Label className="flex items-center gap-2 text-sm font-normal">
+        <Label className="flex items-center gap-2 text-sm font-normal max-md:min-h-10">
           <Checkbox checked={filters.hideFullyBooked} onCheckedChange={(on) => set({ hideFullyBooked: on === true })} />
           Hide fully booked projects
         </Label>
-        <Label className="flex items-center gap-2 text-sm font-normal">
+        <Label className="flex items-center gap-2 text-sm font-normal max-md:min-h-10">
           <Checkbox checked={filters.recentOnly} onCheckedChange={(on) => set({ recentOnly: on === true })} />
           Updated on RERA in 2025 or later
         </Label>

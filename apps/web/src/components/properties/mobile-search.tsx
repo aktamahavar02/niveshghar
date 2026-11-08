@@ -5,7 +5,7 @@ import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { cn } from "@niveshghar/ui/lib/utils";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon, ClockIcon, Loader2Icon, LocateFixedIcon, MapPinIcon, SearchIcon, XIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 
@@ -136,9 +136,25 @@ function SearchSheet({ initial, onClose, onPlace, onProject, onSubmit }: Actions
     onPlace(place);
   });
 
+  const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      // Keep Tab inside the sheet: the page behind it is covered, so focus there would be invisible.
+      if (e.key !== "Tab" || !sheetRef.current) return;
+      const focusable = sheetRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -146,6 +162,7 @@ function SearchSheet({ initial, onClose, onPlace, onProject, onSubmit }: Actions
 
   return (
     <div
+      ref={sheetRef}
       role="dialog"
       aria-modal="true"
       aria-label="Search"
@@ -213,7 +230,7 @@ function SearchSheet({ initial, onClose, onPlace, onProject, onSubmit }: Actions
               <h2 className="px-4 pt-4 pb-2 text-xs font-medium text-muted-foreground">Popular areas</h2>
               <div className="flex flex-wrap gap-1.5 px-4">
                 {AREA_SHORTCUTS.map((area) => (
-                  <Button key={area} variant="outline" size="xs" onClick={() => setText(area)}>
+                  <Button key={area} variant="outline" size="sm" onClick={() => setText(area)}>
                     {area}
                   </Button>
                 ))}
@@ -312,16 +329,25 @@ export default function MobileSearch({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    // Back to the bar, unless picking a result moved to another page.
+    requestAnimationFrame(() => {
+      if (triggerRef.current?.isConnected) triggerRef.current.focus();
+    });
+  };
   return (
     <div className={cn("relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
         className={cn(
           "flex h-10 w-full items-center gap-2 border border-input bg-background pl-2.5 text-left text-sm outline-none focus-visible:border-ring dark:bg-input/30",
-          value && onClear ? "pr-9" : "pr-2.5",
+          value && onClear ? "pr-10" : "pr-2.5",
         )}
       >
         <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -331,14 +357,14 @@ export default function MobileSearch({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="absolute top-1 right-1"
+          className="absolute top-0 right-0 size-10 max-md:size-10"
           aria-label="Clear search"
           onClick={onClear}
         >
           <XIcon />
         </Button>
       )}
-      {open && createPortal(<SearchSheet initial={initial} onClose={() => setOpen(false)} {...actions} />, document.body)}
+      {open && createPortal(<SearchSheet initial={initial} onClose={close} {...actions} />, document.body)}
     </div>
   );
 }

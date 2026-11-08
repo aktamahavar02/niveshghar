@@ -5,6 +5,10 @@
  *
  *   pnpm fetch:places            # download, keep a copy in data/osm-places.json, replace the table
  *   pnpm fetch:places --cached   # rebuild the table from that copy without downloading
+ *   pnpm fetch:places --cached --dry-run   # print the localities added from project addresses, change nothing
+ *
+ * OpenStreetMap misses some well-known localities (Shela, Bopal, Vesu, Adajan …). For those listed in
+ * PROJECT_LOCALITIES, the place is set where the projects whose address names it cluster.
  *
  * Needs DATABASE_URL (read from apps/server/.env). The data is OpenStreetMap's (ODbL), so keep the attribution.
  */
@@ -69,6 +73,27 @@ const LOCAL_NAMES: Record<string, string[]> = {
   Ahmedabad: ["Amdavad", "Ahmadabad"],
   Vadodara: ["Baroda"],
 };
+
+/**
+ * Localities people search for that OpenStreetMap has no place for. Each is placed from our own projects'
+ * addresses, and skipped when OpenStreetMap does list it nearby, so a later OSM fix wins.
+ */
+// Left out on purpose: names mostly seen in road names ("Dehgam Road", "Chiloda Road") or inside a longer name
+// ("Mota Varachha"), and roads (SG Highway), which the address method would place in the wrong spot.
+const PROJECT_LOCALITIES = [
+  // Ahmedabad and Gandhinagar
+  "Shela", "Bopal", "Ambli", "Satellite", "Nikol", "Narol", "Ghatlodia", "Science City", "Jagatpur", "Vaishnodevi",
+  "Ellisbridge", "Gurukul", "Sindhu Bhavan", "Naroda Road", "Odhav", "Bapunagar", "Ramol", "Vavol", "Sughad",
+  // Surat
+  "Vesu", "Pal", "Adajan", "Althan", "Katargam", "Mota Varachha", "Dabholi", "Jahangirpura",
+  // Vadodara
+  "Vasna Bhayli", "Sevasi", "Tarsali", "Akota", "Sama", "Harni",
+  // Rajkot
+  "Kalawad Road", "Raiya", "Mavdi",
+];
+/** Projects must sit within this many degrees (about 3 km) of the locality's centre to count. */
+const LOCALITY_SPREAD = 0.03;
+const MIN_LOCALITY_PROJECTS = 8;
 
 const kindOf = (tags: Record<string, string>): string | null => {
   if (tags.place && KINDS[tags.place]) return tags.place;
@@ -218,6 +243,53 @@ function projectCounter(projects: { lat: number; lng: number }[]) {
   };
 }
 
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)]!;
+};
+const percentile = (xs: number[], p: number) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(p * s.length))]!;
+};
+
+/**
+ * Places for PROJECT_LOCALITIES that OpenStreetMap lacks: the middle of the projects whose address names the
+ * locality, ignoring ones far from that cluster (another place sharing the word), framed by where most of them sit.
+ */
+function localitiesFromProjects(projects: { lat: number; lng: number; address: string }[], known: Candidate[]): Candidate[] {
+  const addresses = projects.map((p) => ({ ...p, words: ` ${normal(p.address)} ` }));
+  const squash = (s: string) => normal(s).replace(/ /g, "");
+  const out: Candidate[] = [];
+  for (const name of PROJECT_LOCALITIES) {
+    const hits = addresses.filter((p) => p.words.includes(` ${normal(name)} `));
+    if (hits.length < MIN_LOCALITY_PROJECTS) continue;
+    const lat0 = median(hits.map((p) => p.lat));
+    const lng0 = median(hits.map((p) => p.lng));
+    const near = hits.filter((p) => Math.abs(p.lat - lat0) < LOCALITY_SPREAD && Math.abs(p.lng - lng0) < LOCALITY_SPREAD);
+    if (near.length < MIN_LOCALITY_PROJECTS) continue;
+    const lat = median(near.map((p) => p.lat));
+    const lng = median(near.map((p) => p.lng));
+    if (known.some((k) => squash(k.name) === squash(name) && Math.abs(k.lat - lat) < 0.05 && Math.abs(k.lng - lng) < 0.05)) continue;
+    const r = KINDS.suburb!.radius / 2;
+    const lats = near.map((p) => p.lat);
+    const lngs = near.map((p) => p.lng);
+    out.push({
+      id: `projects/${normal(name).replace(/ /g, "-")}`,
+      name,
+      altNames: null,
+      kind: "suburb",
+      lat,
+      lng,
+      south: Math.min(lat - r, percentile(lats, 0.1)),
+      north: Math.max(lat + r, percentile(lats, 0.9)),
+      west: Math.min(lng - r, percentile(lngs, 0.1)),
+      east: Math.max(lng + r, percentile(lngs, 0.9)),
+      hasArea: true,
+    });
+  }
+  return out;
+}
+
 async function main() {
   const cached = process.argv.includes("--cached");
   if (cached && !existsSync(CACHE)) throw new Error(`${CACHE} does not exist. Run without --cached first.`);
@@ -225,14 +297,17 @@ async function main() {
   console.log(`${elements.length} elements from OpenStreetMap`);
 
   const candidates = elements.map(toCandidate).filter((c): c is Candidate => !!c);
-  const places = dedupe(candidates);
-  console.log(`${candidates.length} with an English name, ${places.length} after merging duplicates`);
-  if (places.length < MIN_PLACES) throw new Error(`Only ${places.length} places: refusing to replace the table.`);
+  const osmPlaces = dedupe(candidates);
+  console.log(`${candidates.length} with an English name, ${osmPlaces.length} after merging duplicates`);
+  if (osmPlaces.length < MIN_PLACES) throw new Error(`Only ${osmPlaces.length} places: refusing to replace the table.`);
 
-  const { projectPoints, replacePlaces } = await import("../packages/api/src/rera/places.ts");
+  const { projectAddresses, projectPoints, replacePlaces } = await import("../packages/api/src/rera/places.ts");
   const { closeDb } = await import("../packages/db/src/index.ts");
 
   try {
+    const extra = localitiesFromProjects(await projectAddresses(), osmPlaces);
+    console.log(`${extra.length} localities added from project addresses`);
+    const places = [...osmPlaces, ...extra];
     const countProjects = projectCounter(await projectPoints());
 
     const cities = places.filter((c) => c.kind === "city");
@@ -249,6 +324,13 @@ async function main() {
       weight: KINDS[c.kind]!.weight + Math.min(100, Math.round(15 * Math.log1p(countProjects(c)))),
     }));
 
+    if (process.argv.includes("--dry-run")) {
+      for (const row of rows.filter((x) => x.id.startsWith("projects/"))) {
+        console.log(`  ${row.name} (${row.context ?? "no city"}) ${row.lat}, ${row.lng} weight ${row.weight}`);
+      }
+      console.log("dry run: table not changed");
+      return;
+    }
     await replacePlaces(rows);
     console.log(`saved ${rows.length} places`);
   } finally {

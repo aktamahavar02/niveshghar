@@ -13,13 +13,18 @@ import { Progress } from "@niveshghar/ui/components/progress";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { cn } from "@niveshghar/ui/lib/utils";
-import { CheckIcon, FileTextIcon, LogInIcon } from "lucide-react";
+import { CheckIcon, DownloadIcon, FileTextIcon, LogInIcon } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+
+import type { AreaUnit } from "@niveshghar/api/preferences";
 
 import { formatArea, inrCompact } from "./constants";
 import { useAreaUnit } from "./use-area-unit";
 import { authClient } from "@/lib/auth-client";
+import { loginHref } from "@/lib/login-redirect";
 import { queryClient, trpc, trpcClient } from "@/utils/trpc";
 
 import { filingSummary, fmtDate, toDate, type ProjectDetail, type Quarter } from "./detail";
@@ -32,8 +37,10 @@ export type DetailState = {
   detail: ProjectDetail | null | undefined;
   /** The browser is fetching from GujRERA right now. */
   refreshing: boolean;
-  /** Showing a saved copy because the refresh failed. */
+  /** The last fetch from GujRERA failed: with a saved copy, that copy is shown. */
   refreshFailed: boolean;
+  /** Try GujRERA again after a failure. */
+  retry: () => void;
 };
 
 /**
@@ -83,6 +90,7 @@ export function useDetail(p: Property): DetailState {
       detail: undefined,
       refreshing: false,
       refreshFailed: false,
+      retry: () => {},
     };
   // Cached data may outlive a sign-out, so never read it unless signed in.
   if (!signedIn)
@@ -91,6 +99,7 @@ export function useDetail(p: Property): DetailState {
       detail: undefined,
       refreshing: false,
       refreshFailed: false,
+      retry: () => {},
     };
 
   const saved = view.data?.detail ?? null;
@@ -101,24 +110,28 @@ export function useDetail(p: Property): DetailState {
     detail: saved ?? (fetching ? undefined : null),
     refreshing: refresh.isFetching,
     refreshFailed: refresh.isError,
+    retry: () => void refresh.refetch(),
   };
 }
 
 export function LoginPrompt({
+  className,
   title = "Login to see more details",
   description = "Stage-wise progress, RERA compliance, promoter, documents and unit-wise booking are available after you log in.",
 }: {
   title?: string;
   description?: string;
+  className?: string;
 }) {
+  const pathname = usePathname();
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Button size="sm" nativeButton={false} render={<Link href="/login" />}>
+        <Button size="sm" nativeButton={false} render={<Link href={loginHref(pathname)} />}>
           <LogInIcon data-icon="inline-start" />
           Login
         </Button>
@@ -174,7 +187,7 @@ function Unavailable() {
       <CardHeader>
         <CardTitle>Details unavailable</CardTitle>
         <CardDescription>
-          GujRERA did not return the full project view. Try again later.
+          GujRERA did not return the full project view. Use Retry at the top of the page, or try again later.
         </CardDescription>
       </CardHeader>
     </Card>
@@ -193,10 +206,13 @@ function FileLink({
       href={photoUrl(uid)}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline max-md:py-1.5"
+      // GujRERA serves these as downloads, so say so rather than promise a preview.
+      title="Downloads the file from GujRERA"
+      className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline max-md:min-h-10"
     >
       <FileTextIcon className="size-3" />
       {children}
+      <DownloadIcon className="size-3" aria-hidden />
     </a>
   );
 }
@@ -276,7 +292,11 @@ export function SummaryExtras({ d }: { d: ProjectDetail | null | undefined }) {
 
 /* ---------------------------------------------------------------- Documents */
 
+/** Long lists (one entry per block, up to hundreds) show this many until asked for all. */
+const LIST_SHOWN = 8;
+
 export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
+  const [allPermissions, setAllPermissions] = useState(false);
   if (d === undefined) {
     return (
       <>
@@ -302,7 +322,7 @@ export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
                   className="flex items-center justify-between gap-2 text-sm"
                 >
                   {x.label}
-                  <FileLink uid={x.uid}>View</FileLink>
+                  <FileLink uid={x.uid}>Download</FileLink>
                 </li>
               ))}
             </ul>
@@ -355,7 +375,7 @@ export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
             <CardDescription>Occupation / BU certificate</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {d.permissions.map((x) => (
+            {(allPermissions ? d.permissions : d.permissions.slice(0, LIST_SHOWN)).map((x) => (
               <div key={x.block} className="flex flex-col gap-2">
                 <dl className="grid grid-cols-2 gap-4">
                   <Row label="Block">{x.block || "—"}</Row>
@@ -370,9 +390,20 @@ export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
                     }
                   </Row>
                 )}
-                {x.pdf && <FileLink uid={x.pdf}>View certificate</FileLink>}
+                {x.pdf && <FileLink uid={x.pdf}>Certificate</FileLink>}
               </div>
             ))}
+            {d.permissions.length > LIST_SHOWN && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start max-md:h-10"
+                aria-expanded={allPermissions}
+                onClick={() => setAllPermissions(!allPermissions)}
+              >
+                {allPermissions ? "Show fewer" : `Show all ${d.permissions.length} blocks`}
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -652,6 +683,10 @@ function TrendChart({ points }: { points: ProjectDetail["trend"] }) {
   const x = (i: number) =>
     pad.l + (i * (W - pad.l - pad.r)) / (points.length - 1);
   const y = (v: number) => pad.t + ((100 - v) * (H - pad.t - pad.b)) / 100;
+  // About five dates fit under the chart; always the last, unless it would crowd the one before.
+  const step = Math.ceil(points.length / 5);
+  const last = points.length - 1;
+  const labelled = (i: number) => i === last || (i % step === 0 && last - i >= step / 2);
   const now = Date.now();
   const future = points.map((pt) => {
     const t = toDate(`1 ${pt.label}`)?.getTime();
@@ -694,7 +729,7 @@ function TrendChart({ points }: { points: ProjectDetail["trend"] }) {
                 y={y(g) + 3}
                 textAnchor="end"
                 className="fill-muted-foreground"
-                fontSize={8}
+                fontSize={9}
               >
                 {g}%
               </text>
@@ -735,16 +770,18 @@ function TrendChart({ points }: { points: ProjectDetail["trend"] }) {
               >
                 <title>{`${pt.label}: ${pt.value}%`}</title>
               </circle>
-              <text
-                x={x(i)}
-                y={H - 6}
-                textAnchor="middle"
-                className="fill-muted-foreground"
-                fontSize={7}
-              >
-                {pt.label.split(" ")[0].slice(0, 3)}{" "}
-                {pt.label.split(" ")[1]?.slice(2)}
-              </text>
+              {labelled(i) && (
+                <text
+                  x={x(i)}
+                  y={H - 6}
+                  textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"}
+                  className="fill-muted-foreground"
+                  fontSize={9}
+                >
+                  {pt.label.split(" ")[0].slice(0, 3)}{" "}
+                  {pt.label.split(" ")[1]?.slice(2)}
+                </text>
+              )}
             </g>
           ))}
         </svg>
@@ -888,7 +925,11 @@ const Q_LABEL: Record<Quarter["status"], string> = {
   skipped: "Not required",
 };
 
+const quarterText = (x: Quarter) =>
+  `${x.name} (${x.period}) — ${Q_LABEL[x.status]}${x.submitted ? `, filed ${fmtDate(x.submitted)}` : x.due ? `, due ${fmtDate(x.due)}` : ""}`;
+
 function Compliance({ d }: { d: ProjectDetail }) {
+  const [pickedQuarter, setPickedQuarter] = useState<string | null>(null);
   const q = d.quarters;
   const { filed, overdue, due, annual: annualDone } = filingSummary(d);
   return (
@@ -918,15 +959,28 @@ function Compliance({ d }: { d: ProjectDetail }) {
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-6 gap-1">
               {q.map((x) => (
-                <span
+                <button
+                  type="button"
                   key={x.name}
-                  title={`${x.name} (${x.period}) — ${Q_LABEL[x.status]}${x.submitted ? `, filed ${fmtDate(x.submitted)}` : x.due ? `, due ${fmtDate(x.due)}` : ""}`}
-                  className={`flex h-7 items-center justify-center text-[10px] font-medium ${Q_STYLE[x.status]}`}
+                  aria-pressed={pickedQuarter === x.name}
+                  onClick={() => setPickedQuarter(pickedQuarter === x.name ? null : x.name)}
+                  title={quarterText(x)}
+                  className={cn(
+                    "flex h-7 items-center justify-center text-[10px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10",
+                    Q_STYLE[x.status],
+                    pickedQuarter === x.name && "ring-2 ring-ring ring-offset-1 ring-offset-background",
+                  )}
                 >
                   {x.name}
-                </span>
+                </button>
               ))}
             </div>
+            <p aria-live="polite" className="text-xs text-muted-foreground">
+              {(() => {
+                const x = q.find((y) => y.name === pickedQuarter);
+                return x ? quarterText(x) : "Select a quarter for its dates.";
+              })()}
+            </p>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
               {(["submitted", "overdue", "upcoming", "skipped"] as const).map(
                 (k) => (
@@ -979,8 +1033,22 @@ function Compliance({ d }: { d: ProjectDetail }) {
   );
 }
 
+type Unit = ProjectDetail["units"][number];
+
+const unitText = (u: Unit, unit: AreaUnit) =>
+  [
+    `${u.block ? `Block ${u.block} · ` : ""}Unit ${u.flat}`,
+    u.usage,
+    u.carpet != null ? `Carpet ${formatArea(u.carpet, unit)}` : null,
+    u.extra != null ? `Balcony/terrace ${formatArea(u.extra, unit)}` : null,
+    u.booked ? `Booked${u.agreementDate ? ` (agreement ${fmtDate(u.agreementDate)})` : ""}` : "Unbooked",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 function UnitGrid({ d }: { d: ProjectDetail }) {
   const unit = useAreaUnit();
+  const [picked, setPicked] = useState<Unit | null>(null);
   if (d.units.length === 0) return null;
   const booked = d.units.filter((u) => u.booked).length;
   const byBlock = new Map<string, ProjectDetail["units"]>();
@@ -991,7 +1059,7 @@ function UnitGrid({ d }: { d: ProjectDetail }) {
       <CardHeader>
         <CardTitle>Unit-wise booking</CardTitle>
         <CardDescription>
-          {booked} booked · {d.units.length - booked} unbooked · hover a unit
+          {booked} booked · {d.units.length - booked} unbooked · select a unit
           for details
         </CardDescription>
       </CardHeader>
@@ -1005,31 +1073,27 @@ function UnitGrid({ d }: { d: ProjectDetail }) {
             )}
             <div className="flex flex-wrap gap-1">
               {units.map((u) => (
-                <span
+                <button
+                  type="button"
                   key={`${u.block}-${u.flat}`}
-                  title={[
-                    `${u.block ? `Block ${u.block} · ` : ""}Unit ${u.flat}`,
-                    u.usage,
-                    u.carpet != null
-                      ? `Carpet ${formatArea(u.carpet, unit)}`
-                      : null,
-                    u.extra != null
-                      ? `Balcony/terrace ${formatArea(u.extra, unit)}`
-                      : null,
-                    u.booked
-                      ? `Booked${u.agreementDate ? ` (agreement ${fmtDate(u.agreementDate)})` : ""}`
-                      : "Unbooked",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                  className={`flex h-6 min-w-9 items-center justify-center px-1 text-[10px] tabular-nums ${u.booked ? "bg-primary text-primary-foreground" : "border bg-background text-muted-foreground"}`}
+                  aria-pressed={picked === u}
+                  onClick={() => setPicked(picked === u ? null : u)}
+                  title={unitText(u, unit)}
+                  className={cn(
+                    "flex h-6 min-w-9 items-center justify-center px-1 text-[10px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-8 max-md:min-w-10",
+                    u.booked ? "bg-primary text-primary-foreground" : "border bg-background text-muted-foreground",
+                    picked === u && "ring-2 ring-ring ring-offset-1 ring-offset-background",
+                  )}
                 >
                   {u.flat}
-                </span>
+                </button>
               ))}
             </div>
           </div>
         ))}
+        <p aria-live="polite" className="text-xs text-muted-foreground">
+          {picked ? unitText(picked, unit) : "Select a unit for its size and booking."}
+        </p>
         <div className="flex gap-3 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
             <span className="inline-block size-2.5 bg-primary" />

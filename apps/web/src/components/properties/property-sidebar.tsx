@@ -14,7 +14,7 @@ import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { GitCompareIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 
-import { type InventoryMap, PAGE_SIZE, type SortKey } from "./constants";
+import { type InventoryMap, MAX_COMPARED, PAGE_SIZE, type SortKey } from "./constants";
 import { LoginPrompt } from "./detail-tabs";
 import type { FilterState } from "./filters";
 import ProjectRow from "./project-row";
@@ -105,7 +105,7 @@ export default function PropertySidebar(props: Props) {
                 />
                 {query && (
                   <InputGroupAddon align="inline-end">
-                    <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={props.onQueryClear}>
+                    <InputGroupButton size="icon-xs" className="max-md:size-10" aria-label="Clear search" onClick={props.onQueryClear}>
                       <XIcon />
                     </InputGroupButton>
                   </InputGroupAddon>
@@ -136,10 +136,11 @@ export default function PropertySidebar(props: Props) {
                 variant="outline"
                 size="sm"
                 nativeButton={false}
-                render={<Link href="/compare" />}
+                className="max-md:h-10"
+                render={<Link href={`/compare?ids=${results.slice(0, MAX_COMPARED).map((p) => p.id).join(",")}`} />}
               >
                 <GitCompareIcon data-icon="inline-start" />
-                Compare saved projects
+                {total > MAX_COMPARED ? `Compare first ${MAX_COMPARED} saved` : "Compare saved projects"}
               </Button>
             )}
 

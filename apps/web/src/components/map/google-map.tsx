@@ -264,7 +264,7 @@ export default function GoogleMap(props: MapCanvasProps) {
           maxZoom: 20,
           mapId: MAP_ID,
           renderingType: google.maps.RenderingType.VECTOR,
-          mapTypeId: readMapType(),
+          mapTypeId: latest.current.mapType ?? readMapType(),
           mapTypeControl: true,
           mapTypeControlOptions: {
             style: narrow ? google.maps.MapTypeControlStyle.DROPDOWN_MENU : google.maps.MapTypeControlStyle.HORIZONTAL_BAR,

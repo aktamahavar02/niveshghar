@@ -15,6 +15,7 @@ import {
 } from "@niveshghar/ui/components/card";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -43,8 +44,9 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { trpc } from "@/utils/trpc";
@@ -76,6 +78,7 @@ import {
 // Nearby places card: switched off for now. Re-enable together with the line in the Summary tab below.
 // import NearbyCard from "./nearby-card";
 import { photoUrl } from "./photos";
+import CompareButton from "./compare-button";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
 import { useAreaUnit } from "./use-area-unit";
@@ -91,7 +94,8 @@ const LocationMap = dynamic(() => import("./location-map"), {
 const MEDIA_HEIGHT = "h-64 lg:h-[360px]";
 const FACTS_GRID =
   "grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-6";
-const PANEL = "grid grid-cols-1 gap-4 pt-4 lg:grid-cols-2";
+// items-start: a card keeps its own height instead of stretching to a long neighbour.
+const PANEL = "grid grid-cols-1 items-start gap-4 pt-4 lg:grid-cols-2";
 
 function Row({
   label,
@@ -108,7 +112,11 @@ function Row({
   );
 }
 
+/** Some projects have hundreds of blocks: past this many, the rest wait behind a button. */
+const BLOCKS_SHOWN = 8;
+
 function UnitsCard({ inv }: { inv: Inventory | undefined }) {
+  const [allBlocks, setAllBlocks] = useState(false);
   if (!inv) {
     return (
       <Card>
@@ -125,6 +133,11 @@ function UnitsCard({ inv }: { inv: Inventory | undefined }) {
   const sold = soldPercent(inv) ?? 0;
   const age = inv.asOf ? monthsSince(inv.asOf) : null;
   const stale = age != null && age >= STALE_AFTER_MONTHS;
+  // Numeric order, so Block 2 comes before Block 10.
+  const blocks = [...inv.blocks].sort((a, b) =>
+    a.name.localeCompare(b.name, undefined, { numeric: true }),
+  );
+  const shownBlocks = allBlocks ? blocks : blocks.slice(0, BLOCKS_SHOWN);
   return (
     <Card>
       <CardHeader>
@@ -154,7 +167,7 @@ function UnitsCard({ inv }: { inv: Inventory | undefined }) {
           <>
             <Separator />
             <ul className="flex flex-col gap-1.5 text-sm">
-              {inv.blocks.map((b) => (
+              {shownBlocks.map((b) => (
                 <li
                   key={b.name}
                   className="flex items-center justify-between gap-2"
@@ -166,6 +179,19 @@ function UnitsCard({ inv }: { inv: Inventory | undefined }) {
                 </li>
               ))}
             </ul>
+            {blocks.length > BLOCKS_SHOWN && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start max-md:h-10"
+                aria-expanded={allBlocks}
+                onClick={() => setAllBlocks(!allBlocks)}
+              >
+                {allBlocks
+                  ? "Show fewer blocks"
+                  : `Show all ${blocks.length} blocks`}
+              </Button>
+            )}
           </>
         )}
         <p className="text-xs text-muted-foreground">
@@ -191,12 +217,8 @@ function Gallery({
   const main = active && uids.includes(active) ? active : uids[0]!;
   return (
     <div className="flex min-w-0 flex-col gap-2 lg:col-span-3">
-      <a
-        href={photoUrl(main)}
-        target="_blank"
-        rel="noreferrer"
-        className={cn("block overflow-hidden border bg-muted", MEDIA_HEIGHT)}
-      >
+      {/* Not a link: GujRERA serves photos as downloads, so clicking would save a file. */}
+      <div className={cn("overflow-hidden border bg-muted", MEDIA_HEIGHT)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={photoUrl(main)}
@@ -204,7 +226,7 @@ function Gallery({
           className="size-full object-cover"
           onError={() => onBroken(main)}
         />
-      </a>
+      </div>
       {uids.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {uids.map((u, i) => (
@@ -292,7 +314,7 @@ function Hero({
             </EmptyHeader>
           </Empty>
         )}
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-3 max-md:flex-col max-md:items-stretch">
           <p className="flex min-w-0 gap-1.5 text-sm">
             <MapPinIcon
               className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
@@ -304,7 +326,7 @@ function Hero({
             <Button
               variant="outline"
               size="sm"
-              className="shrink-0"
+              className="shrink-0 max-md:h-10"
               nativeButton={false}
               render={
                 <a
@@ -518,6 +540,7 @@ function RegNumber({ regNo }: { regNo: string }) {
       <Button
         variant="ghost"
         size="icon-xs"
+        className="max-md:size-10"
         aria-label="Copy RERA number"
         onClick={copy}
       >
@@ -531,7 +554,14 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
   const router = useRouter();
   const p = basic.project;
   const color = colorFor(p.projectType);
-  const { auth, detail, refreshing, refreshFailed } = useDetail(p);
+  const { auth, detail, refreshing, refreshFailed, retry } = useDetail(p);
+  // Big projects mean hundreds of GujRERA requests, so say why it is taking a while.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!refreshing) return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), 10_000);
+    return () => clearTimeout(timer);
+  }, [refreshing]);
   const locked = auth === "signed-out";
   const loc = hasLocation(p) && !basic.badCoordinates ? p : null;
   return (
@@ -539,7 +569,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
       <Button
         variant="ghost"
         size="sm"
-        className="self-start"
+        className="self-start max-md:h-10"
         // Opened directly (a shared link) there is nothing to go back to.
         onClick={() =>
           window.history.length > 1 ? router.back() : router.push("/")
@@ -549,7 +579,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         Back
       </Button>
 
-      <header className="flex flex-wrap items-start justify-between gap-3 max-md:flex-nowrap">
+      <header className="flex flex-wrap items-start justify-between gap-3 max-md:flex-col max-md:items-stretch">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 className="text-2xl font-semibold break-words max-md:text-xl">{p.name}</h1>
           <p className="text-sm text-muted-foreground">
@@ -567,10 +597,13 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             <Badge variant="secondary">GujRERA</Badge>
           </div>
         </div>
-        <SaveButton projectId={p.id} labelled />
+        <div className="flex shrink-0 gap-2">
+          <CompareButton projectId={p.id} className="max-md:h-10 max-md:flex-1" />
+          <SaveButton projectId={p.id} labelled className="max-md:h-10 max-md:flex-1" />
+        </div>
       </header>
 
-      {(refreshing || (refreshFailed && detail)) && (
+      {(refreshing || refreshFailed) && (
         <p
           role="status"
           aria-live="polite"
@@ -579,16 +612,25 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
           {refreshing ? (
             <>
               <Loader2Icon className="size-3 animate-spin" />
-              Fetching latest from GujRERA…
+              {slow
+                ? "Fetching latest from GujRERA… Large projects can take a minute or two."
+                : "Fetching latest from GujRERA…"}
             </>
           ) : (
-            `Could not refresh. Showing the copy saved on ${fmtDate(detail?.fetchedAt)}.`
+            <>
+              {detail
+                ? `Could not refresh. Showing the copy saved on ${fmtDate(detail.fetchedAt)}.`
+                : "Could not reach GujRERA for this project's details."}
+              <Button variant="outline" size="xs" className="max-md:h-10" onClick={retry}>
+                Retry
+              </Button>
+            </>
           )}
         </p>
       )}
 
       <Tabs defaultValue="summary" className="gap-0">
-        <TabsList className="w-full sm:w-fit max-md:group-data-horizontal/tabs:h-10">
+        <TabsList className="w-full sm:w-fit max-md:group-data-horizontal/tabs:h-12">
           <TabsTrigger value="summary">Summary</TabsTrigger>
           <TabsTrigger value="progress">
             <span className="sm:hidden">Progress</span>
@@ -618,10 +660,10 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
           </p>
         </TabsContent>
         <TabsContent value="progress" className={PANEL}>
-          {locked ? <LoginPrompt /> : <ProgressTab d={detail} p={p} />}
+          {locked ? <LoginPrompt className="lg:col-span-2" /> : <ProgressTab d={detail} p={p} />}
         </TabsContent>
         <TabsContent value="promoters" className={PANEL}>
-          {locked ? <LoginPrompt /> : <PromotersTab d={detail} />}
+          {locked ? <LoginPrompt className="lg:col-span-2" /> : <PromotersTab d={detail} />}
         </TabsContent>
         <TabsContent value="documents" className={PANEL}>
           {locked ? <LoginPrompt /> : <DocumentsTab d={detail} />}
@@ -701,6 +743,11 @@ export default function ProjectDetails({ id }: { id: number }) {
             {q.error?.message ?? "This project could not be loaded."}
           </EmptyDescription>
         </EmptyHeader>
+        <EmptyContent>
+          <Button nativeButton={false} render={<Link href="/" />}>
+            Back to search
+          </Button>
+        </EmptyContent>
       </Empty>
     );
   }

@@ -1,6 +1,6 @@
 "use client";
 import { Badge } from "@niveshghar/ui/components/badge";
-import { Button } from "@niveshghar/ui/components/button";
+import { Button, buttonVariants } from "@niveshghar/ui/components/button";
 import { cn } from "@niveshghar/ui/lib/utils";
 import {
   BellIcon,
@@ -18,6 +18,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ModeToggle } from "./mode-toggle";
+import { useCompareList } from "./properties/compare-list";
 import UserMenu from "./user-menu";
 
 const STORAGE_KEY = "niveshghar:app-sidebar-collapsed";
@@ -41,9 +42,12 @@ const COMING_SOON = [
 
 export default function AppSidebar() {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const comparing = useCompareList().length;
+  // null until mounted: the server cannot know this, and reading it during render would break hydration.
+  // Until then the width comes from `data-sidebar` on <html>, set before first paint in app/layout.tsx.
+  const [stored, setCollapsed] = useState<boolean | null>(null);
+  const collapsed = stored ?? false;
 
-  // Read after mount: the server cannot know this, and reading it during render would break hydration.
   useEffect(() => {
     setCollapsed(localStorage.getItem(STORAGE_KEY) === "1");
   }, []);
@@ -52,6 +56,7 @@ export default function AppSidebar() {
     const next = !collapsed;
     setCollapsed(next);
     localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+    document.documentElement.dataset.sidebar = next ? "collapsed" : "expanded";
   };
 
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
@@ -59,8 +64,10 @@ export default function AppSidebar() {
   return (
     <aside
       className={cn(
-        "hidden h-full shrink-0 flex-col gap-2 border-r bg-background p-2 transition-[width] duration-150 md:flex",
-        collapsed ? "w-14" : "w-48",
+        "hidden h-full shrink-0 flex-col gap-2 border-r bg-background p-2 md:flex",
+        stored === null
+          ? "w-48 overflow-hidden in-data-[sidebar=collapsed]:w-14"
+          : cn("transition-[width] duration-150", collapsed ? "w-14" : "w-48"),
       )}
     >
       <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between pl-2")}>
@@ -85,18 +92,28 @@ export default function AppSidebar() {
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = isNavActive(href, pathname);
           return (
-            <Button
+            // A plain link styled as a button, so screen readers announce it as a link.
+            <Link
               key={href}
-              variant={active ? "secondary" : "ghost"}
-              size={collapsed ? "icon-lg" : "lg"}
-              className={collapsed ? "self-center" : "justify-start"}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              aria-label={collapsed ? label : undefined}
               title={collapsed ? label : undefined}
-              nativeButton={false}
-              render={<Link href={href} aria-current={active ? "page" : undefined} aria-label={label} />}
+              className={buttonVariants({
+                variant: active ? "secondary" : "ghost",
+                size: collapsed ? "icon-lg" : "lg",
+                className: collapsed ? "self-center" : "justify-start",
+              })}
             >
               <Icon data-icon={collapsed ? undefined : "inline-start"} />
               {!collapsed && label}
-            </Button>
+              {!collapsed && href === "/compare" && comparing > 0 && (
+                <Badge variant="secondary" className="ml-auto">
+                  {comparing}
+                  <span className="sr-only"> projects to compare</span>
+                </Badge>
+              )}
+            </Link>
           );
         })}
 
