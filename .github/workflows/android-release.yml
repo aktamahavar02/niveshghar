@@ -14,11 +14,12 @@
 name: Android release
 
 on:
-  push:
-    branches: [master, development]
-    paths:
-      - "apps/native/**"
-      - ".github/workflows/android-release.yml"
+  # Automatic builds are paused. Restore this block to build on every app change again.
+  # push:
+  #   branches: [master, development]
+  #   paths:
+  #     - "apps/native/**"
+  #     - ".github/workflows/android-release.yml"
   workflow_dispatch:
 
 permissions:
