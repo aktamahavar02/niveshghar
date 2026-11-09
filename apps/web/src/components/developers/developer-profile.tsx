@@ -16,6 +16,7 @@ import { colorFor } from "@/components/properties/constants";
 import { fmtDate } from "@/components/properties/detail";
 import { DeclaredFacts, PreviousProjectLine } from "@/components/properties/detail-tabs";
 import ProjectRow from "@/components/properties/project-row";
+import { ScrollToTop } from "@/components/scroll-to-top";
 import { trpc } from "@/utils/trpc";
 
 import { RecordGrid } from "./developer-record";
@@ -194,6 +195,7 @@ export default function DeveloperProfile({ id }: { id: number }) {
 
         <p className="text-xs text-muted-foreground">Source: Gujarat RERA public portal</p>
       </div>
+      <ScrollToTop />
     </div>
   );
 }

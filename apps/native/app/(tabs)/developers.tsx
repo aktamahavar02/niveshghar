@@ -2,9 +2,9 @@ import type { DeveloperSort } from "@niveshghar/api/developer/types";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "react-native";
 
-import { Chip } from "@/components/chip";
+import { Chip, ChipRow } from "@/components/chip";
 import { SEARCH_FIELD, TabHeader } from "@/components/tab-header";
 import { Badge, Button, Loading, Message } from "@/components/ui";
 import { useDebounced } from "@/lib/use-debounced";
@@ -44,11 +44,11 @@ export default function DevelopersTab() {
           returnKeyType="search"
           accessibilityLabel="Search developers"
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+        <ChipRow label="Sort">
           {SORTS.map((s) => (
             <Chip key={s.value} label={s.label} selected={sort === s.value} onPress={() => setSort(s.value)} />
           ))}
-        </ScrollView>
+        </ChipRow>
       </TabHeader>
 
       {list.isPending ? (

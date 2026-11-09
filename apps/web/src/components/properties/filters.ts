@@ -30,33 +30,7 @@ export const EMPTY_FILTERS: FilterState = {
   recentOnly: false,
 };
 
-const LAKH = 100_000;
-const CRORE = 10_000_000;
-export const BUDGET_STEPS = [
-  10 * LAKH,
-  20 * LAKH,
-  30 * LAKH,
-  40 * LAKH,
-  50 * LAKH,
-  60 * LAKH,
-  75 * LAKH,
-  CRORE,
-  1.5 * CRORE,
-  2 * CRORE,
-  3 * CRORE,
-  5 * CRORE,
-  10 * CRORE,
-];
-
-export const SIZE_STEPS: Record<AreaUnit, number[]> = {
-  sqm: [25, 50, 75, 100, 125, 150, 200, 300, 500, 1000],
-  sqft: [250, 500, 750, 1000, 1250, 1500, 2000, 3000, 5000, 10000],
-  sqyd: [25, 50, 75, 100, 150, 200, 300, 500, 1000],
-};
-
-const POSSESSION_YEARS_AHEAD = 5;
-export const possessionYears = (now = new Date()) =>
-  Array.from({ length: POSSESSION_YEARS_AHEAD }, (_, i) => now.getFullYear() + i);
+export { BUDGET_STEPS, possessionYears, SIZE_STEPS } from "@niveshghar/api/rera/format";
 
 /** A size picked in another unit is dropped, because the panel could no longer show it as a choice. */
 const sizeApplies = (f: FilterState, unit: AreaUnit) => f.sizeUnit === unit;

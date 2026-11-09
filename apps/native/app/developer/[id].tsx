@@ -7,7 +7,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ProjectRow } from "@/components/project-row";
 import { Badge, Button, Card, Loading, Message, Row, Stat } from "@/components/ui";
-import { fileUrl, formatDate } from "@/lib/format";
+import { gujreraFileUrl, formatAsOf } from "@niveshghar/api/rera/format";
 import { trpc } from "@/utils/trpc";
 
 export default function DeveloperScreen() {
@@ -69,8 +69,8 @@ function Profile({ d }: { d: DeveloperProfile }) {
         )}
 
         <Card title="Registered">
-          <Row label="Incorporated" value={formatDate(d.incorporatedOn)} />
-          <Row label="Registered with RERA" value={formatDate(d.registeredOn)} />
+          <Row label="Incorporated" value={formatAsOf(d.incorporatedOn)} />
+          <Row label="Registered with RERA" value={formatAsOf(d.registeredOn)} />
           {d.status && <Row label="Status" value={d.status} />}
         </Card>
       </View>
@@ -136,7 +136,7 @@ function PreviousRow({ p }: { p: PreviousProject }) {
         {p.paymentPending && <Badge tone="warn">Payment dues</Badge>}
       </View>
       {p.completionCertUid && (
-        <Pressable onPress={() => WebBrowser.openBrowserAsync(fileUrl(p.completionCertUid!))} accessibilityRole="link" className="min-h-11 justify-center">
+        <Pressable onPress={() => WebBrowser.openBrowserAsync(gujreraFileUrl(p.completionCertUid!))} accessibilityRole="link" className="min-h-11 justify-center">
           <Text className="text-sm text-blue-600">Completion certificate</Text>
         </Pressable>
       )}

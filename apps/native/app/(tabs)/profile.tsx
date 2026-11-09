@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 
-import { SignIn } from "@/components/sign-in";
-import { SignUp } from "@/components/sign-up";
+import { SignIn, SignUp } from "@/components/auth-form";
 import { TabHeader } from "@/components/tab-header";
 import { Button, Card, Loading, Row } from "@/components/ui";
 import { authClient } from "@/lib/auth-client";

@@ -11,6 +11,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { ScrollToTop } from "@/components/scroll-to-top";
+
 import { trpc } from "@/utils/trpc";
 
 import { AREA_SHORTCUTS, PAGE_SIZE, type SortKey } from "./constants";
@@ -255,6 +257,7 @@ export default function HomeList({ q }: { q: string }) {
           </section>
         </div>
       </div>
+      <ScrollToTop />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { SaveButton } from "@/components/save-button";
 import { Badge } from "@/components/ui";
-import { colorFor, priceRange, pricePerSqft, soldPercent } from "@/lib/format";
+import { colorFor, priceRange, pricePerSqft, soldPercent } from "@niveshghar/api/rera/format";
 
 /** One project in a list. Tapping opens the project screen. */
 export function ProjectRow({ p, inventory }: { p: MapProject; inventory: Inventory | undefined }) {

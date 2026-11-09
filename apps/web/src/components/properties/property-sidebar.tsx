@@ -12,6 +12,8 @@ import { ScrollArea } from "@niveshghar/ui/components/scroll-area";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { GitCompareIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+
+import { ScrollToTop } from "@/components/scroll-to-top";
 import Link from "next/link";
 
 import { type InventoryMap, MAX_COMPARED, PAGE_SIZE, type SortKey } from "./constants";
@@ -237,6 +239,7 @@ export default function PropertySidebar(props: Props) {
                 )}
               </ul>
             )}
+            <ScrollToTop />
           </ScrollArea>
         </>
     </aside>

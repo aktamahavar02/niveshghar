@@ -7,7 +7,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from "rea
 
 import { SaveButton } from "@/components/save-button";
 import { Badge, Button, Card, Loading, Message, Progress, Row, Stat } from "@/components/ui";
-import { colorFor, fileUrl, formatDate, inrCompact, priceRange, pricePerSqft, soldPercent, sqft } from "@/lib/format";
+import { colorFor, gujreraFileUrl, formatAsOf, inrCompact, priceRange, pricePerSqft, soldPercent, formatArea } from "@niveshghar/api/rera/format";
 import { useDetail } from "@/lib/use-detail";
 import { trpc } from "@/utils/trpc";
 
@@ -55,13 +55,16 @@ function Overview({ b }: { b: ProjectBasic }) {
   const price = priceRange(p);
   const rate = pricePerSqft(p);
   const sold = soldPercent(b.inventory);
+  // GujRERA's file server sometimes has no file for a listed id: drop the empty box instead of showing it.
+  const [photoFailed, setPhotoFailed] = useState(false);
   return (
     <View className="gap-4">
-      {b.coverUid && (
+      {b.coverUid && !photoFailed && (
         <Image
-          source={{ uri: fileUrl(b.coverUid) }}
+          source={{ uri: gujreraFileUrl(b.coverUid) }}
           className="h-52 w-full bg-neutral-200 dark:bg-neutral-800"
           resizeMode="cover"
+          onError={() => setPhotoFailed(true)}
           accessibilityIgnoresInvertColors
           accessible={false}
         />
@@ -96,7 +99,7 @@ function Overview({ b }: { b: ProjectBasic }) {
         />
         <Stat
           label={b.possession?.extended ? "Possession (extended)" : "Possession"}
-          value={formatDate(b.possession?.date)}
+          value={formatAsOf(b.possession?.date)}
         />
       </View>
 
@@ -104,11 +107,11 @@ function Overview({ b }: { b: ProjectBasic }) {
         <View className="gap-1.5 px-4">
           <View className="flex-row justify-between">
             <Text className="text-sm text-neutral-600 dark:text-neutral-400">Construction progress</Text>
-            <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{b.progress.overall}%</Text>
+            <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{Math.round(b.progress.overall)}%</Text>
           </View>
           <Progress value={b.progress.overall} />
           {b.progress.timeElapsed != null && (
-            <Text className="text-xs text-neutral-500">{`${b.progress.timeElapsed}% of the RERA timeline has passed`}</Text>
+            <Text className="text-xs text-neutral-500">{`${Math.round(b.progress.timeElapsed)}% of the RERA timeline has passed`}</Text>
           )}
         </View>
       )}
@@ -169,7 +172,7 @@ function FullDetail({ id }: { id: number }) {
       <LandRecords d={d} />
       <Documents d={d} />
       <Text className="text-center text-xs text-neutral-500">
-        {`From GujRERA, fetched ${formatDate(d.fetchedAt)}${state.refreshFailed ? " · latest refresh failed" : ""}`}
+        {`From GujRERA, fetched ${formatAsOf(d.fetchedAt)}${state.refreshFailed ? " · latest refresh failed" : ""}`}
       </Text>
     </>
   );
@@ -179,11 +182,11 @@ function Summary({ d }: { d: ProjectDetail }) {
   return (
     <Card title="Summary">
       <Row label="Status" value={d.status ?? "—"} />
-      <Row label="RERA approved" value={formatDate(d.approvedDate)} />
-      <Row label="Start" value={formatDate(d.start)} />
-      <Row label="Completion" value={formatDate(d.end)} />
-      {d.extendedEnd && <Row label="Extended to" value={formatDate(d.extendedEnd)} />}
-      <Row label="Land area" value={sqft(d.land.total)} />
+      <Row label="RERA approved" value={formatAsOf(d.approvedDate)} />
+      <Row label="Start" value={formatAsOf(d.start)} />
+      <Row label="Completion" value={formatAsOf(d.end)} />
+      {d.extendedEnd && <Row label="Extended to" value={formatAsOf(d.extendedEnd)} />}
+      <Row label="Land area" value={formatArea(d.land.total, "sqft")} />
       <Row label="Total project cost" value={inrCompact(d.cost.total)} />
       {d.blockCount != null && <Row label="Blocks" value={String(d.blockCount)} />}
       {d.coveredParking != null && <Row label="Covered parking" value={String(d.coveredParking)} />}
@@ -199,7 +202,7 @@ function Construction({ d }: { d: ProjectDetail }) {
         <View key={b.name} className="gap-2 border-t border-neutral-100 pt-3 first:border-t-0 first:pt-0 dark:border-neutral-800">
           <View className="flex-row justify-between">
             <Text className="font-medium text-neutral-900 dark:text-neutral-100">{b.name}</Text>
-            <Text className="text-sm text-neutral-600 dark:text-neutral-400">{b.progress != null ? `${b.progress}%` : "—"}</Text>
+            <Text className="text-sm text-neutral-600 dark:text-neutral-400">{b.progress != null ? `${Math.round(b.progress)}%` : "—"}</Text>
           </View>
           {b.progress != null && <Progress value={b.progress} />}
           <Text className="text-xs text-neutral-500">
@@ -217,7 +220,7 @@ function Construction({ d }: { d: ProjectDetail }) {
               <View className="w-20">
                 <Progress value={s.done} />
               </View>
-              <Text className="w-10 text-right text-xs text-neutral-600 dark:text-neutral-400">{`${s.done}%`}</Text>
+              <Text className="w-10 text-right text-xs text-neutral-600 dark:text-neutral-400">{`${Math.round(s.done)}%`}</Text>
             </View>
           ))}
         </View>
@@ -241,7 +244,7 @@ function Compliance({ d }: { d: ProjectDetail }) {
         <Row
           key={q.name + q.period}
           label={q.period || q.name}
-          value={q.status === "submitted" ? `Filed ${formatDate(q.submitted)}` : q.status}
+          value={q.status === "submitted" ? `Filed ${formatAsOf(q.submitted)}` : q.status}
         />
       ))}
     </Card>
@@ -302,7 +305,7 @@ function Documents({ d }: { d: ProjectDetail }) {
       {shown.map((doc) => (
         <Pressable
           key={doc.uid + doc.label}
-          onPress={() => WebBrowser.openBrowserAsync(fileUrl(doc.uid))}
+          onPress={() => WebBrowser.openBrowserAsync(gujreraFileUrl(doc.uid))}
           accessibilityRole="link"
           className="min-h-11 justify-center border-t border-neutral-100 first:border-t-0 dark:border-neutral-800"
         >

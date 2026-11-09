@@ -14,12 +14,14 @@ import {
   SelectValue,
 } from "@niveshghar/ui/components/select";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
+import { cn } from "@niveshghar/ui/lib/utils";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { GitCompareIcon, Loader2Icon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { useDebounced } from "@/components/properties/use-debounced";
+import { ScrollToTop } from "@/components/scroll-to-top";
 import { trpc } from "@/utils/trpc";
 
 import { MAX_COMPARED_DEVELOPERS } from "./constants";
@@ -208,6 +210,8 @@ export default function DevelopersList() {
           </div>
         </div>
       )}
+      {/* Above the compare bar when it shows. */}
+      <ScrollToTop className={cn(picked.length > 0 && "bottom-20")} />
     </div>
   );
 }

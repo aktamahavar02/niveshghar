@@ -1,6 +1,7 @@
 # Builds the Android app (apps/native) and publishes the APK as a GitHub release.
 #
-# Runs on pushes to master that change apps/native/, or by hand from the Actions tab.
+# Runs on pushes to master or development that change apps/native/, or by hand from the Actions tab.
+# development builds are published as pre-releases, so the latest release is always a master build.
 # The APK is built locally on the runner (expo prebuild + Gradle), so no EAS account is needed.
 #
 # Signing: set these repository secrets to sign with your own key, so a new APK installs over the old one:
@@ -14,7 +15,7 @@ name: Android release
 
 on:
   push:
-    branches: [master]
+    branches: [master, development]
     paths:
       - "apps/native/**"
       - ".github/workflows/android-release.yml"
@@ -111,7 +112,13 @@ jobs:
           if [ "$HAS_KEYSTORE" != "true" ]; then
             NOTE="$NOTE Signed with a debug key: uninstall the previous version before installing."
           fi
-          gh release create "$TAG" "niveshghar-$VERSION-$GITHUB_RUN_NUMBER.apk" \
+          PRERELEASE=""
+          if [ "$GITHUB_REF_NAME" != "master" ]; then
+            PRERELEASE="--prerelease"
+            NOTE="$NOTE Pre-release from $GITHUB_REF_NAME."
+          fi
+          # shellcheck disable=SC2086 # PRERELEASE is empty or one flag
+          gh release create "$TAG" "niveshghar-$VERSION-$GITHUB_RUN_NUMBER.apk" $PRERELEASE \
             --target "$GITHUB_SHA" \
             --title "Android $VERSION (build $GITHUB_RUN_NUMBER)" \
             --notes "$NOTE"

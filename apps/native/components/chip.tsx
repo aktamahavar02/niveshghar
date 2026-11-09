@@ -1,4 +1,5 @@
-import { Pressable, Text } from "react-native";
+import type React from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 /** A toggle pill for filters and sort choices. */
 export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
@@ -17,5 +18,25 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+/**
+ * A labelled, sideways-scrolling row of chips. It runs to the screen edges (the header has 16px side padding),
+ * so chips slide under the edge instead of being cut off at the padding.
+ */
+export function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View className="-mx-4 flex-row items-center">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerClassName="items-center gap-2 px-4"
+        accessibilityLabel={label}
+      >
+        <Text className="mr-1 text-xs font-medium uppercase tracking-wide text-neutral-500">{label}</Text>
+        {children}
+      </ScrollView>
+    </View>
   );
 }

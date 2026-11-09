@@ -90,6 +90,7 @@ import {
 // import NearbyCard from "./nearby-card";
 import { photoUrl } from "./photos";
 import TrackRecordCard from "@/components/developers/track-record-card";
+import { ScrollToTop } from "@/components/scroll-to-top";
 
 import CompareButton from "./compare-button";
 import SaveButton from "./save-button";
@@ -767,6 +768,8 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
           {!locked && detail && <BankCard d={detail} />}
         </TabsContent>
       </Tabs>
+      {/* The page scrolls in <main>; this pins to its bottom while in view. */}
+      <ScrollToTop />
     </div>
   );
 }

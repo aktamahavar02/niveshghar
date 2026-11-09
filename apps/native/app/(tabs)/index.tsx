@@ -1,13 +1,13 @@
 import { KNOWN_TYPES, type Inventory, type ListSort } from "@niveshghar/api/rera/types";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, TextInput, View } from "react-native";
 
-import { Chip } from "@/components/chip";
+import { Chip, ChipRow } from "@/components/chip";
 import { ProjectRow } from "@/components/project-row";
 import { SEARCH_FIELD, TabHeader } from "@/components/tab-header";
 import { Button, Loading, Message } from "@/components/ui";
-import { TYPE_LABELS } from "@/lib/format";
+import { TYPE_LABELS } from "@niveshghar/api/rera/format";
 import { useDebounced } from "@/lib/use-debounced";
 import { trpc } from "@/utils/trpc";
 
@@ -65,15 +65,16 @@ export default function ProjectsTab() {
           returnKeyType="search"
           accessibilityLabel="Search projects"
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+        <ChipRow label="Type">
           {KNOWN_TYPES.map((t) => (
             <Chip key={t} label={TYPE_LABELS[t] ?? t} selected={types.includes(t)} onPress={() => toggleType(t)} />
           ))}
-          <View className="w-px bg-neutral-200 dark:bg-neutral-800" />
+        </ChipRow>
+        <ChipRow label="Sort">
           {SORTS.map((s) => (
             <Chip key={s.value} label={s.label} selected={sort === s.value} onPress={() => setSort(s.value)} />
           ))}
-        </ScrollView>
+        </ChipRow>
       </TabHeader>
 
       {tooShort ? (
