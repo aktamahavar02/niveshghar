@@ -18,8 +18,9 @@ const SKIP = ["formthree/public/get-inv-details-for-view"];
 
 const safe = (s: string) => s.replace(/[^\w.,@=-]+/g, "_").slice(0, 120);
 
-export function archive(path: string, body: unknown, json: unknown) {
-  if (process.env.GUJRERA_ARCHIVE === "0" || SKIP.some((p) => path.startsWith(p))) return;
+/** Where the response to a request is kept; null for requests that are never kept. */
+export function archivePath(path: string, body: unknown): string | null {
+  if (SKIP.some((p) => path.startsWith(p))) return null;
   const parts = path.split("/").map(decodeURIComponent).map(safe).filter(Boolean);
   const name = parts.pop() ?? "response";
   let file = name;
@@ -29,7 +30,13 @@ export function archive(path: string, body: unknown, json: unknown) {
     file = raw.length <= 60 ? `${name}__${safe(raw)}` : `${name}__${createHash("sha1").update(raw).digest("hex").slice(0, 12)}`;
   }
   const target = resolve(ROOT, ...parts, `${file}.json`);
-  if (!target.startsWith(ROOT)) return;
+  return target.startsWith(ROOT) ? target : null;
+}
+
+export function archive(path: string, body: unknown, json: unknown) {
+  if (process.env.GUJRERA_ARCHIVE === "0") return;
+  const target = archivePath(path, body);
+  if (!target) return;
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, JSON.stringify(json));
 }

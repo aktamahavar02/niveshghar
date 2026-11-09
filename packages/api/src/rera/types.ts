@@ -163,6 +163,8 @@ export type SavedProjects = Pick<
 /** Saved facts about a project. Public: needs no login and no per-project GujRERA call. */
 export type ProjectBasic = {
   project: MapProject;
+  /** GujRERA's developer (promoter) id, for the developer profile. Null until the project is linked. */
+  promoterId: number | null;
   polygon: [number, number][];
   badCoordinates: boolean;
   regNo: string;
@@ -212,10 +214,48 @@ export type Professional = {
 export type Stage = {
   label: string;
   done: number;
+  /** Planned dates. */
   start: string | null;
   end: string | null;
+  /** As certified by the architect; only newer filings have them. */
+  actualStart: string | null;
+  actualEnd: string | null;
 };
-export type Amenity = { label: string; planned: boolean; done: number };
+export type Amenity = {
+  label: string;
+  planned: boolean;
+  done: number;
+  /** Planned dates. */
+  start: string | null;
+  end: string | null;
+  remarks: string | null;
+};
+/** A project the developer listed as earlier work when registering. Self-declared, not verified. */
+export type PreviousProject = {
+  name: string;
+  status: string | null;
+  address: string | null;
+  /** GujRERA id, when the earlier project is registered too. */
+  projectId: number | null;
+  description: string | null;
+  landType: string | null;
+  district: string | null;
+  expectedCompletion: string | null;
+  monthsDelayed: number | null;
+  casesPending: boolean | null;
+  caseDetails: string | null;
+  paymentPending: boolean | null;
+  completionCertUid: string | null;
+};
+/** What a firm declared about itself when registering. Not verified by GujRERA. */
+export type DeclaredProfile = {
+  groupName: string | null;
+  website: string | null;
+  experienceYears: number | null;
+  projects: number | null;
+  completed: number | null;
+  ongoing: number | null;
+};
 export type QuarterStatus = "submitted" | "overdue" | "upcoming" | "skipped";
 export type Quarter = {
   name: string;
@@ -262,6 +302,21 @@ export type ProjectDetail = {
   };
   cost: { land: number | null; estimated: number | null; total: number | null };
   coveredParking: number | null;
+  parking: { openM2: number | null; coveredM2: number | null; forSale: number | null };
+  /** Survey and plot numbers, for checking title at the revenue office. Null when none were filed. */
+  landRecords: {
+    taluka: string | null;
+    village: string | null;
+    tpScheme: string | null;
+    finalPlotNo: string | null;
+    revenueSurveyNo: string | null;
+    citySurveyNo: string | null;
+  } | null;
+  /** Who signed the latest architect's (Form 1) and engineer's (Form 2) certificates, and when they visited. */
+  certifiedBy: {
+    architect: { name: string; coaRegNo: string | null; visitedOn: string | null; submittedOn: string | null; pdf: string | null } | null;
+    engineer: { name: string; visitedOn: string | null; submittedOn: string | null } | null;
+  };
   certificateUid: string | null;
   amenities: Amenity[];
   collectionBank: {
@@ -284,14 +339,19 @@ export type ProjectDetail = {
     incorporated: string | null;
     registered: string | null;
     status: string | null;
-    partners: string[];
+    district: string | null;
+    declared: DeclaredProfile;
+    /**
+     * Only the authorised signatory: partners and directors are private individuals, so their names stay in
+     * the database (to tell related firms apart) and are not sent to browsers.
+     */
     signatory: string | null;
   } | null;
   architects: Professional[];
   engineers: Professional[];
   contractors: Professional[];
   agents: Professional[];
-  previous: { name: string; status: string | null; address: string | null }[];
+  previous: PreviousProject[];
   scores: {
     overall: number | null;
     architect: number | null;
@@ -305,6 +365,11 @@ export type ProjectDetail = {
     progress: number | null;
     start: string | null;
     end: string | null;
+    floors: number | null;
+    lifts: number | null;
+    slabs: number | null;
+    slabsDone: number | null;
+    unitsBooked: number | null;
     stages: Stage[];
   }[];
   commonProgress: number | null;

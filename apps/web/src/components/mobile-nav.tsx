@@ -18,7 +18,7 @@ import { useTheme } from "next-themes";
 import { authClient } from "@/lib/auth-client";
 import { loginHref } from "@/lib/login-redirect";
 
-import { isNavActive, NAV } from "./app-sidebar";
+import { isNavActive, MORE_NAV, NAV } from "./app-sidebar";
 import { useCompareList } from "./properties/compare-list";
 import UserAvatar from "./user-avatar";
 import { useSignOut } from "./user-menu";
@@ -35,7 +35,8 @@ export default function MobileNav() {
   const signOut = useSignOut();
   const user = session?.user;
   const comparing = useCompareList().length;
-  const accountActive = pathname.startsWith("/profile") || pathname.startsWith("/login");
+  const accountActive =
+    pathname.startsWith("/profile") || pathname.startsWith("/login") || MORE_NAV.some((n) => pathname.startsWith(n.href));
 
   return (
     <nav
@@ -76,13 +77,19 @@ export default function MobileNav() {
             </>
           )}
           <DropdownMenuGroup>
+            {MORE_NAV.map(({ href, label, icon: Icon }) => (
+              <DropdownMenuItem key={href} render={<Link href={href} />}>
+                <Icon />
+                {label}
+              </DropdownMenuItem>
+            ))}
             {user ? (
               <DropdownMenuItem render={<Link href="/profile" />}>
                 <CircleUserIcon />
                 Profile
               </DropdownMenuItem>
             ) : (
-              <DropdownMenuItem render={<Link href={accountActive ? "/login" : loginHref(pathname)} />}>
+              <DropdownMenuItem render={<Link href={pathname.startsWith("/login") ? "/login" : loginHref(pathname)} />}>
                 <LogInIcon />
                 Login
               </DropdownMenuItem>

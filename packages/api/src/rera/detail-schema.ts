@@ -15,6 +15,9 @@ const int = z.number().int().min(-2147483648).max(2147483647);
 const money = z.number().min(-99999999999999).max(99999999999999);
 const area = z.number().min(-9999999999).max(9999999999);
 const pct = z.number().min(-9999).max(9999);
+const n = z.number().int().min(0).max(1_000_000);
+/** Fields added after release: a tab still running older code sends without them. */
+const later = <T extends z.ZodType>(s: T) => s.nullable().default(null);
 
 export const detailDataSchema = z.object({
   project: z.object({
@@ -57,6 +60,23 @@ export const detailDataSchema = z.object({
     reraAccountWithdrawn: money.nullable(),
     reraAccountBalance: money.nullable(),
     reraAccountStatementTo: date,
+    taluka: later(text()),
+    village: later(text()),
+    tpScheme: later(text()),
+    finalPlotNo: later(text()),
+    revenueSurveyNo: later(text()),
+    citySurveyNo: later(text()),
+    openParkingM2: later(area),
+    coveredParkingM2: later(area),
+    parkingForSale: later(n),
+    form1Architect: later(text()),
+    form1CoaRegNo: later(text()),
+    form1SiteVisitOn: later(date),
+    form1SubmittedOn: later(date),
+    form1PdfUid: later(uid),
+    form2Engineer: later(text()),
+    form2SiteVisitOn: later(date),
+    form2SubmittedOn: later(date),
   }),
   promoter: z
     .object({
@@ -68,10 +88,35 @@ export const detailDataSchema = z.object({
       incorporatedOn: date,
       registeredOn: date,
       status: opt(),
-      partners: z.array(z.object({ name: text(), isSignatory: z.boolean() })).max(500),
+      district: later(text()),
+      groupName: later(text()),
+      website: later(text(300)),
+      experienceYears: later(n),
+      declaredProjects: later(n),
+      declaredCompleted: later(n),
+      declaredOngoing: later(n),
+      partners: z.array(z.object({ name: text(), isSignatory: z.boolean(), district: later(text()) })).max(500),
     })
     .nullable(),
-  previous: z.array(z.object({ name: text(), status: opt(), address: opt() })).max(500),
+  previous: z
+    .array(
+      z.object({
+        name: text(),
+        status: opt(),
+        address: opt(),
+        projectId: later(n),
+        description: later(text()),
+        landType: later(text()),
+        district: later(text()),
+        expectedCompletion: later(date),
+        monthsDelayed: later(n),
+        casesPending: later(z.boolean()),
+        caseDetails: later(text()),
+        paymentPending: later(z.boolean()),
+        completionCertUid: later(uid),
+      }),
+    )
+    .max(500),
   blocks: z
     .array(
       z.object({
@@ -79,13 +124,38 @@ export const detailDataSchema = z.object({
         startDate: date,
         endDate: date,
         progressPct: pct.nullable(),
+        floors: later(n),
+        lifts: later(n),
+        slabs: later(n),
+        slabsDone: later(n),
+        unitsBooked: later(n),
         stages: z
-          .array(z.object({ stage: text(), sortOrder: int, donePct: pct, plannedStart: date, plannedEnd: date }))
+          .array(
+            z.object({
+              stage: text(),
+              sortOrder: int,
+              donePct: pct,
+              plannedStart: date,
+              plannedEnd: date,
+              actualStart: later(date),
+              actualEnd: later(date),
+            }),
+          )
           .max(50),
       }),
     )
     .max(1000),
-  amenities: z.array(z.object({ amenity: text(), donePct: pct })).max(100),
+  amenities: z
+    .array(
+      z.object({
+        amenity: text(),
+        donePct: pct,
+        plannedStart: later(date),
+        plannedEnd: later(date),
+        remarks: later(text()),
+      }),
+    )
+    .max(100),
   trend: z.array(z.object({ label: text(), sortOrder: int, progressPct: pct })).max(500),
   quarters: z
     .array(
@@ -113,7 +183,7 @@ export const detailDataSchema = z.object({
       }),
     )
     .max(500),
-  docs: z.array(z.object({ kind: text(), fileUid: uid })).max(200),
+  docs: z.array(z.object({ kind: text(), fileUid: uid })).max(2000),
   permissions: z.array(z.object({ blockName: opt(), issuedOn: date, certNo: opt(), fileUid: optUid })).max(1000),
   professionals: z
     .array(z.object({ role: text(), name: text(), licenceNo: opt(), yearsExperience: opt(), address: opt() }))

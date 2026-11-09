@@ -30,6 +30,15 @@ let sink: ResponseSink | null = null;
 export const setResponseSink = (fn: ResponseSink | null) => {
   sink = fn;
 };
+/**
+ * Answers requests instead of GujRERA, for re-reading saved responses (scripts/replay-gujrera-detail.ts).
+ * Returns null for a response that was never saved, as GujRERA does for data a project lacks.
+ */
+type ResponseSource = (path: string, body: unknown) => unknown;
+let source: ResponseSource | null = null;
+export const setResponseSource = (fn: ResponseSource | null) => {
+  source = fn;
+};
 const BLOCK_MS = 5 * 60 * 1000;
 export const gujreraBlocked = () => Date.now() < blockedUntil;
 
@@ -60,6 +69,7 @@ function release() {
 }
 
 async function call<T>(path: string, init: RequestInit, attempts: number): Promise<T | null> {
+  if (source) return (source(path, init.body ? JSON.parse(String(init.body)) : undefined) as T | null) ?? null;
   if (gujreraBlocked()) return null;
   for (let i = 0; i < attempts; i++) {
     try {

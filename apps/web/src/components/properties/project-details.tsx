@@ -14,6 +14,14 @@ import {
   CardTitle,
 } from "@niveshghar/ui/components/card";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@niveshghar/ui/components/dialog";
+import {
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -37,7 +45,10 @@ import { cn } from "@niveshghar/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CopyIcon,
+  ExpandIcon,
   MapPinIcon,
   NavigationIcon,
   Loader2Icon,
@@ -46,7 +57,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { trpc } from "@/utils/trpc";
@@ -78,6 +89,8 @@ import {
 // Nearby places card: switched off for now. Re-enable together with the line in the Summary tab below.
 // import NearbyCard from "./nearby-card";
 import { photoUrl } from "./photos";
+import TrackRecordCard from "@/components/developers/track-record-card";
+
 import CompareButton from "./compare-button";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
@@ -203,7 +216,7 @@ function UnitsCard({ inv }: { inv: Inventory | undefined }) {
   );
 }
 
-/** One large photo with a thumbnail strip. The large photo opens the full file. */
+/** One large photo with a thumbnail strip. The large photo opens a full-screen viewer. */
 function Gallery({
   name,
   uids,
@@ -215,18 +228,91 @@ function Gallery({
 }) {
   const [active, setActive] = useState<string | null>(null);
   const main = active && uids.includes(active) ? active : uids[0]!;
+  const index = uids.indexOf(main);
+  const step = (by: number) => setActive(uids[(index + by + uids.length) % uids.length]!);
+  // Swipe on phones: a mostly sideways drag of 40px or more turns the page.
+  const swipeFrom = useRef<{ x: number; y: number } | null>(null);
   return (
     <div className="flex min-w-0 flex-col gap-2 lg:col-span-3">
-      {/* Not a link: GujRERA serves photos as downloads, so clicking would save a file. */}
-      <div className={cn("overflow-hidden border bg-muted", MEDIA_HEIGHT)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={photoUrl(main)}
-          alt={name}
-          className="size-full object-cover"
-          onError={() => onBroken(main)}
-        />
-      </div>
+      <Dialog>
+        {/* Not a link: GujRERA serves photos as downloads, so clicking would save a file. */}
+        <DialogTrigger
+          aria-label={`View photo ${index + 1} of ${uids.length} full screen`}
+          className={cn(
+            "group relative block w-full cursor-zoom-in overflow-hidden border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            MEDIA_HEIGHT,
+          )}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={photoUrl(main)}
+            alt={name}
+            className="size-full object-cover"
+            onError={() => onBroken(main)}
+          />
+          <span className="absolute right-2 bottom-2 flex items-center gap-1 bg-background/80 px-2 py-1 text-xs opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-md:opacity-100">
+            <ExpandIcon className="size-3.5" aria-hidden />
+            {uids.length > 1 ? `${index + 1} / ${uids.length}` : "View"}
+          </span>
+        </DialogTrigger>
+        <DialogContent
+          className="max-w-[calc(100%-1rem)] gap-2 p-2 sm:max-w-5xl"
+          onKeyDown={(e) => {
+            if (uids.length < 2) return;
+            if (e.key === "ArrowRight") step(1);
+            if (e.key === "ArrowLeft") step(-1);
+          }}
+        >
+          <DialogHeader className="px-2 pt-1">
+            <DialogTitle className="truncate">{name}</DialogTitle>
+            <DialogDescription>
+              Photo {index + 1} of {uids.length} · from GujRERA
+            </DialogDescription>
+          </DialogHeader>
+          <div
+            className="relative flex h-[70svh] items-center justify-center bg-muted"
+            onPointerDown={(e) => (swipeFrom.current = { x: e.clientX, y: e.clientY })}
+            onPointerUp={(e) => {
+              const from = swipeFrom.current;
+              swipeFrom.current = null;
+              if (!from || uids.length < 2) return;
+              const dx = e.clientX - from.x;
+              if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(e.clientY - from.y)) step(dx < 0 ? 1 : -1);
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={photoUrl(main)}
+              alt={`${name}, photo ${index + 1}`}
+              className="size-full object-contain select-none"
+              draggable={false}
+              onError={() => onBroken(main)}
+            />
+            {uids.length > 1 && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  className="absolute top-1/2 left-2 -translate-y-1/2 max-md:size-10"
+                  aria-label="Previous photo"
+                  onClick={() => step(-1)}
+                >
+                  <ChevronLeftIcon />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  className="absolute top-1/2 right-2 -translate-y-1/2 max-md:size-10"
+                  aria-label="Next photo"
+                  onClick={() => step(1)}
+                >
+                  <ChevronRightIcon />
+                </Button>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
       {uids.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {uids.map((u, i) => (
@@ -583,7 +669,16 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         <div className="flex min-w-0 flex-col gap-2">
           <h1 className="text-2xl font-semibold break-words max-md:text-xl">{p.name}</h1>
           <p className="text-sm text-muted-foreground">
-            {p.promoter ?? "Promoter not listed"}
+            {basic.promoterId ? (
+              <Link
+                href={`/developers/${basic.promoterId}`}
+                className="underline-offset-4 hover:text-foreground hover:underline max-md:inline-block max-md:py-2"
+              >
+                {p.promoter ?? "Developer profile"}
+              </Link>
+            ) : (
+              (p.promoter ?? "Promoter not listed")
+            )}
           </p>
           <RegNumber regNo={basic.regNo} />
           <div className="flex flex-wrap gap-1.5">
@@ -649,6 +744,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
           <KeyFacts basic={basic} />
           <Warnings basic={basic} detail={detail} />
           <UnitsCard inv={basic.inventory ?? undefined} />
+          {basic.promoterId && <TrackRecordCard promoterId={basic.promoterId} />}
           {locked ? <LoginPrompt /> : <SummaryExtras d={detail} />}
 
           {/* Nearby places: not needed for now. Uncomment (and the import above) to bring it back.

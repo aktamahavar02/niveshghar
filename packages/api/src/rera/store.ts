@@ -6,6 +6,7 @@ import type { DetailData } from "./detail-fetch";
 import type { NearbyData } from "./nearby";
 import type {
   Bounds,
+  DeclaredProfile,
   Inventory,
   ListSort,
   MapCluster,
@@ -142,50 +143,36 @@ export async function upsertInventory(
 
 /**
  * Replace all detail data for a project in one transaction and stamp `detail_fetched_at`.
- * `fetchedBy` is the submitting user, or null for the bulk script.
+ * `fetchedBy` is the submitting user, or null for the bulk script. `keepUnits` leaves the unit grid as it is,
+ * for re-reading saved responses: the grid lists allottee names, so it is never kept on disk to re-read.
+ * `fetchedAt` is when GujRERA sent the data; a re-read passes the original time so the copy does not look newer.
  */
 export async function saveDetail(
   projectId: number,
   d: DetailData,
   fetchedBy: string | null = null,
+  { keepUnits = false, fetchedAt = new Date() }: { keepUnits?: boolean; fetchedAt?: Date } = {},
 ) {
   await db.transaction(async (tx) => {
     let promoterId: number | null = null;
     if (d.promoter) {
-      const p = d.promoter;
+      const { partners, ...p } = d.promoter;
       promoterId = p.id;
+      const firm = { ...p, pinCode: p.pinCode?.slice(0, 6) ?? null };
       await tx
         .insert(t.promoter)
-        .values({
-          id: p.id,
-          name: p.name,
-          type: p.type,
-          address: p.address,
-          pinCode: p.pinCode?.slice(0, 6) ?? null,
-          incorporatedOn: p.incorporatedOn,
-          registeredOn: p.registeredOn,
-          status: p.status,
-        })
+        .values(firm)
         .onConflictDoUpdate({
           target: t.promoter.id,
-          set: {
-            name: p.name,
-            type: p.type,
-            address: p.address,
-            pinCode: p.pinCode?.slice(0, 6) ?? null,
-            incorporatedOn: p.incorporatedOn,
-            registeredOn: p.registeredOn,
-            status: p.status,
-            fetchedAt: new Date(),
-          },
+          set: { ...firm, fetchedAt: new Date() },
         });
       await tx
         .delete(t.promoterPartner)
         .where(eq(t.promoterPartner.promoterId, p.id));
-      if (p.partners.length) {
+      if (partners.length) {
         await tx
           .insert(t.promoterPartner)
-          .values(p.partners.map((x) => ({ promoterId: p.id, ...x })));
+          .values(partners.map((x) => ({ promoterId: p.id, ...x })));
       }
       await tx
         .delete(t.previousProject)
@@ -202,7 +189,7 @@ export async function saveDetail(
       .set({
         ...d.project,
         promoterId,
-        detailFetchedAt: new Date(),
+        detailFetchedAt: fetchedAt,
         detailFetchedBy: fetchedBy,
       })
       .where(eq(t.project.id, projectId));
@@ -220,6 +207,11 @@ export async function saveDetail(
           startDate: b.startDate,
           endDate: b.endDate,
           progressPct: b.progressPct,
+          floors: b.floors,
+          lifts: b.lifts,
+          slabs: b.slabs,
+          slabsDone: b.slabsDone,
+          unitsBooked: b.unitsBooked,
         })
         .onConflictDoNothing()
         .returning({ id: t.projectBlock.id });
@@ -270,10 +262,11 @@ export async function saveDetail(
       t.projectProfessional,
       d.professionals.map((x) => ({ projectId, ...x })),
     );
-    await replace(
-      t.projectUnit,
-      d.units.map((x) => ({ projectId, ...x })),
-    );
+    if (!keepUnits)
+      await replace(
+        t.projectUnit,
+        d.units.map((x) => ({ projectId, ...x })),
+      );
     await replace(
       t.projectPhoto,
       d.photos.map((fileUid, i) => ({ projectId, fileUid, sortOrder: i })),
@@ -428,8 +421,12 @@ function filterWhere(c: ProjectCriteria): SQL {
   if (c.budgetMax != null) parts.push(sql`p.cost_low <= ${c.budgetMax}`);
   if (c.sizeMinM2 != null) parts.push(sql`p.area_high_m2 >= ${c.sizeMinM2}`);
   if (c.sizeMaxM2 != null) parts.push(sql`p.area_low_m2 <= ${c.sizeMaxM2}`);
+  // "By end of 2027" means still to come by then: a deadline already in the past is a delayed or finished
+  // project, not one being handed over in the window the buyer asked about.
   if (c.possessionByYear != null)
-    parts.push(sql`p.possession_year <= ${c.possessionByYear}`);
+    parts.push(
+      sql`p.possession_year between extract(year from current_date)::int and ${c.possessionByYear}`,
+    );
   if (c.hideFullyBooked) parts.push(sql`not coalesce(${FULLY_BOOKED}, false)`);
   if (c.recentOnly) parts.push(sql`coalesce(${IS_RECENT}, false)`);
   return sql.join(parts, sql` and `);
@@ -628,7 +625,7 @@ export async function readProjectList(
  * Lean projects with their latest inventory. `where` and `orderBy` may use alias `p`, and `up` if joined.
  * `plottedOnly` drops projects with no usable map location.
  */
-async function projectRows(
+export async function projectRows(
   where: SQL,
   orderBy: SQL,
   join: SQL = sql``,
@@ -817,6 +814,7 @@ export async function readBasic(
       areaRange: [p.areaLowM2, p.areaHighM2],
       costRange: [p.costLow, p.costHigh],
     },
+    promoterId: p.promoterId,
     polygon: p.polygon ?? [],
     badCoordinates: p.badCoordinates,
     regNo: p.regNo,
@@ -910,6 +908,18 @@ function deriveQuarters(
       status,
     };
   });
+}
+
+/** A firm's self-declared profile, from its promoter row. */
+export function declaredProfile(pr: typeof t.promoter.$inferSelect): DeclaredProfile {
+  return {
+    groupName: pr.groupName,
+    website: pr.website,
+    experienceYears: pr.experienceYears,
+    projects: pr.declaredProjects,
+    completed: pr.declaredCompleted,
+    ongoing: pr.declaredOngoing,
+  };
 }
 
 /** Assemble the full project view from saved rows. Returns null if detail was never fetched. */
@@ -1053,11 +1063,48 @@ export async function readDetail(
     },
     cost: { land: p.landCost, estimated: p.estimatedCost, total: p.totalCost },
     coveredParking: p.coveredParking,
+    parking: {
+      openM2: p.openParkingM2,
+      coveredM2: p.coveredParkingM2,
+      forSale: p.parkingForSale,
+    },
+    landRecords:
+      p.taluka || p.village || p.tpScheme || p.finalPlotNo || p.revenueSurveyNo || p.citySurveyNo
+        ? {
+            taluka: p.taluka,
+            village: p.village,
+            tpScheme: p.tpScheme,
+            finalPlotNo: p.finalPlotNo,
+            revenueSurveyNo: p.revenueSurveyNo,
+            citySurveyNo: p.citySurveyNo,
+          }
+        : null,
+    certifiedBy: {
+      architect: p.form1Architect
+        ? {
+            name: p.form1Architect,
+            coaRegNo: p.form1CoaRegNo,
+            visitedOn: p.form1SiteVisitOn,
+            submittedOn: p.form1SubmittedOn,
+            pdf: p.form1PdfUid,
+          }
+        : null,
+      engineer: p.form2Engineer
+        ? {
+            name: p.form2Engineer,
+            visitedOn: p.form2SiteVisitOn,
+            submittedOn: p.form2SubmittedOn,
+          }
+        : null,
+    },
     certificateUid: p.certificateUid,
     amenities: amenities.map((a) => ({
       label: a.amenity,
       planned: true,
       done: a.donePct,
+      start: a.plannedStart,
+      end: a.plannedEnd,
+      remarks: a.remarks,
     })),
     collectionBank: p.collectionBankName
       ? {
@@ -1085,7 +1132,8 @@ export async function readDetail(
           incorporated: pr.incorporatedOn,
           registered: pr.registeredOn,
           status: pr.status,
-          partners: partners.filter((x) => !x.isSignatory).map((x) => x.name),
+          district: pr.district,
+          declared: declaredProfile(pr),
           signatory: partners.find((x) => x.isSignatory)?.name ?? null,
         }
       : null,
@@ -1093,11 +1141,7 @@ export async function readDetail(
     engineers: role("engineer"),
     contractors: role("contractor"),
     agents: role("agent"),
-    previous: previous.map((x) => ({
-      name: x.name,
-      status: x.status,
-      address: x.address,
-    })),
+    previous: previous.map(({ id: _id, promoterId: _promoterId, ...x }) => x),
     scores:
       p.progressOverallPct != null || p.timeElapsedPct != null
         ? {
@@ -1114,6 +1158,11 @@ export async function readDetail(
       progress: b.progressPct,
       start: b.startDate,
       end: b.endDate,
+      floors: b.floors,
+      lifts: b.lifts,
+      slabs: b.slabs,
+      slabsDone: b.slabsDone,
+      unitsBooked: b.unitsBooked,
       stages: stages
         .filter((s) => s.blockId === b.id)
         .map((s) => ({
@@ -1121,6 +1170,8 @@ export async function readDetail(
           done: s.donePct,
           start: s.plannedStart,
           end: s.plannedEnd,
+          actualStart: s.actualStart,
+          actualEnd: s.actualEnd,
         })),
     })),
     commonProgress: p.commonAmenitiesPct,

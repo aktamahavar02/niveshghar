@@ -1,0 +1,45 @@
+ALTER TABLE "block_stage" ADD COLUMN "actual_start" date;--> statement-breakpoint
+ALTER TABLE "block_stage" ADD COLUMN "actual_end" date;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "project_id" integer;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "description" text;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "land_type" varchar;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "district" varchar;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "expected_completion" date;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "months_delayed" integer;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "cases_pending" boolean;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "case_details" text;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "payment_pending" boolean;--> statement-breakpoint
+ALTER TABLE "previous_project" ADD COLUMN "completion_cert_uid" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "taluka" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "village" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "tp_scheme" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "final_plot_no" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "revenue_survey_no" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "city_survey_no" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "open_parking_m2" numeric(12, 2);--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "covered_parking_m2" numeric(12, 2);--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "parking_for_sale" integer;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form1_architect" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form1_coa_reg_no" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form1_site_visit_on" date;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form1_submitted_on" date;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form1_pdf_uid" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form2_engineer" varchar;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form2_site_visit_on" date;--> statement-breakpoint
+ALTER TABLE "project" ADD COLUMN "form2_submitted_on" date;--> statement-breakpoint
+ALTER TABLE "project_amenity" ADD COLUMN "planned_start" date;--> statement-breakpoint
+ALTER TABLE "project_amenity" ADD COLUMN "planned_end" date;--> statement-breakpoint
+ALTER TABLE "project_amenity" ADD COLUMN "remarks" text;--> statement-breakpoint
+ALTER TABLE "project_block" ADD COLUMN "floors" integer;--> statement-breakpoint
+ALTER TABLE "project_block" ADD COLUMN "lifts" integer;--> statement-breakpoint
+ALTER TABLE "project_block" ADD COLUMN "slabs" integer;--> statement-breakpoint
+ALTER TABLE "project_block" ADD COLUMN "slabs_done" integer;--> statement-breakpoint
+ALTER TABLE "project_block" ADD COLUMN "units_booked" integer;--> statement-breakpoint
+ALTER TABLE "promoter" ADD COLUMN "district" varchar;--> statement-breakpoint
+ALTER TABLE "promoter" ADD COLUMN "group_name" varchar;--> statement-breakpoint
+ALTER TABLE "promoter" ADD COLUMN "website" varchar;--> statement-breakpoint
+ALTER TABLE "promoter" ADD COLUMN "experience_years" integer;--> statement-breakpoint
+ALTER TABLE "promoter" ADD COLUMN "declared_projects" integer;--> statement-breakpoint
+ALTER TABLE "promoter" ADD COLUMN "declared_completed" integer;--> statement-breakpoint
+ALTER TABLE "promoter" ADD COLUMN "declared_ongoing" integer;--> statement-breakpoint
+ALTER TABLE "promoter_partner" ADD COLUMN "district" varchar;

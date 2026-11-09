@@ -1,0 +1,213 @@
+"use client";
+import type { DeveloperSort, DeveloperSummary } from "@niveshghar/api/developer/types";
+import { Badge } from "@niveshghar/ui/components/badge";
+import { Button } from "@niveshghar/ui/components/button";
+import { Checkbox } from "@niveshghar/ui/components/checkbox";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@niveshghar/ui/components/empty";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@niveshghar/ui/components/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@niveshghar/ui/components/select";
+import { Skeleton } from "@niveshghar/ui/components/skeleton";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { GitCompareIcon, Loader2Icon, SearchIcon, XIcon } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { useDebounced } from "@/components/properties/use-debounced";
+import { trpc } from "@/utils/trpc";
+
+import { MAX_COMPARED_DEVELOPERS } from "./constants";
+
+
+const SORTS: { value: DeveloperSort; label: string }[] = [
+  { value: "projects", label: "Most projects" },
+  { value: "units", label: "Most units" },
+  { value: "name", label: "Name A–Z" },
+];
+
+function Row({
+  d,
+  picked,
+  canPick,
+  onPick,
+}: {
+  d: DeveloperSummary;
+  picked: boolean;
+  canPick: boolean;
+  onPick: (on: boolean) => void;
+}) {
+  const booked = d.units > 0 ? Math.round((d.booked / d.units) * 100) : null;
+  return (
+    <li className="relative flex items-start gap-3 border-b p-3 hover:bg-muted/50">
+      <Checkbox
+        className="relative z-10 mt-1 max-md:size-5"
+        checked={picked}
+        disabled={!picked && !canPick}
+        onCheckedChange={(on) => onPick(on === true)}
+        aria-label={`Compare ${d.name}`}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* The whole row opens the profile; the checkbox sits above the link. */}
+        <Link href={`/developers/${d.id}`} className="font-medium after:absolute after:inset-0 hover:underline">
+          {d.name}
+        </Link>
+        <span className="text-xs text-muted-foreground">
+          {[d.type, d.district].filter(Boolean).join(" · ") || "—"}
+        </span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="secondary">{d.projects === 1 ? "1 project" : `${d.projects} projects`}</Badge>
+          {d.units > 0 && <Badge variant="outline">{`${d.units.toLocaleString("en-IN")} units · ${booked}% booked`}</Badge>}
+          {d.extended > 0 && <Badge variant="outline">{`${d.extended} extended`}</Badge>}
+          {d.late > 0 && <Badge variant="destructive">{`${d.late} past deadline`}</Badge>}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/** Every developer with a project on GujRERA, searchable, with up to three picked for comparison. */
+export default function DevelopersList() {
+  const [text, setText] = useState("");
+  const query = useDebounced(text.trim(), 300);
+  const [sort, setSort] = useState<DeveloperSort>("projects");
+  const [picked, setPicked] = useState<number[]>([]);
+
+  const list = useInfiniteQuery(
+    trpc.developer.list.infiniteQueryOptions(
+      { ...(query ? { query } : {}), sort },
+      { getNextPageParam: (last) => last.nextOffset, placeholderData: keepPreviousData, staleTime: 5 * 60_000 },
+    ),
+  );
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = list.data?.pages[0]?.total ?? 0;
+  const updating = list.isPlaceholderData || (list.isFetching && !list.isFetchingNextPage);
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 max-md:pb-24">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold max-md:text-xl">Developers</h1>
+          <p className="text-sm text-muted-foreground">
+            Promoters registered with GujRERA, with their delivery record from RERA filings.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <InputGroup className="h-10 min-w-56 flex-1">
+            <InputGroupAddon>
+              <SearchIcon />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={text}
+              maxLength={100}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Developer or firm name"
+              aria-label="Search developers"
+            />
+            {text && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton size="icon-xs" className="max-md:size-10" aria-label="Clear search" onClick={() => setText("")}>
+                  <XIcon />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+          <div className="w-48 max-md:flex-1">
+            <Select value={sort} onValueChange={(v) => setSort(v as DeveloperSort)} items={SORTS}>
+              <SelectTrigger className="h-10 w-full" aria-label="Sort developers">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {SORTS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          {updating && <Loader2Icon className="size-3.5 animate-spin" aria-hidden />}
+          {list.error
+            ? `Failed to load developers: ${list.error.message}`
+            : list.isPending
+              ? "Loading developers…"
+              : `${total.toLocaleString("en-IN")} ${total === 1 ? "developer" : "developers"}${query ? ` matching "${query}"` : ""}`}
+        </p>
+
+        {list.isPending ? (
+          <div className="flex flex-col gap-2" aria-hidden>
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} className="h-20 w-full" />
+            ))}
+          </div>
+        ) : items.length === 0 && !list.error ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyTitle>{query ? `No developers match "${query}"` : "No developers yet"}</EmptyTitle>
+              <EmptyDescription>Try part of the firm name, without words like "Pvt" or "LLP".</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ul className="flex flex-col border border-b-0">
+            {items.map((d) => (
+              <Row
+                key={d.id}
+                d={d}
+                picked={picked.includes(d.id)}
+                canPick={picked.length < MAX_COMPARED_DEVELOPERS}
+                onPick={(on) => setPicked(on ? [...picked, d.id] : picked.filter((x) => x !== d.id))}
+              />
+            ))}
+          </ul>
+        )}
+
+        {list.hasNextPage && (
+          <Button variant="outline" size="sm" className="max-md:h-10" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+            {list.isFetchingNextPage ? "Loading…" : `Show more · ${(total - items.length).toLocaleString("en-IN")} left`}
+          </Button>
+        )}
+      </div>
+
+      {picked.length > 0 && (
+        // Stays in reach while scrolling, above the phone's tab bar.
+        <div className="sticky bottom-0 z-20 flex items-center justify-between gap-2 border-t bg-background p-3">
+          <span className="text-sm text-muted-foreground">
+            {picked.length} of {MAX_COMPARED_DEVELOPERS} picked
+          </span>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" className="max-md:h-10" onClick={() => setPicked([])}>
+              Clear
+            </Button>
+            {picked.length < 2 ? (
+              <Button size="sm" className="max-md:h-10" disabled>
+                <GitCompareIcon data-icon="inline-start" />
+                Pick one more
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                className="max-md:h-10"
+                nativeButton={false}
+                render={<Link href={`/developers/compare?ids=${picked.join(",")}`} />}
+              >
+                <GitCompareIcon data-icon="inline-start" />
+                Compare
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

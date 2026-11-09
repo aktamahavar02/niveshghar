@@ -46,6 +46,23 @@ export type DetailData = {
     reraAccountWithdrawn: number | null;
     reraAccountBalance: number | null;
     reraAccountStatementTo: string | null;
+    taluka: string | null;
+    village: string | null;
+    tpScheme: string | null;
+    finalPlotNo: string | null;
+    revenueSurveyNo: string | null;
+    citySurveyNo: string | null;
+    openParkingM2: number | null;
+    coveredParkingM2: number | null;
+    parkingForSale: number | null;
+    form1Architect: string | null;
+    form1CoaRegNo: string | null;
+    form1SiteVisitOn: string | null;
+    form1SubmittedOn: string | null;
+    form1PdfUid: string | null;
+    form2Engineer: string | null;
+    form2SiteVisitOn: string | null;
+    form2SubmittedOn: string | null;
   };
   promoter: {
     id: number;
@@ -56,17 +73,58 @@ export type DetailData = {
     incorporatedOn: string | null;
     registeredOn: string | null;
     status: string | null;
-    partners: { name: string; isSignatory: boolean }[];
+    district: string | null;
+    groupName: string | null;
+    website: string | null;
+    experienceYears: number | null;
+    declaredProjects: number | null;
+    declaredCompleted: number | null;
+    declaredOngoing: number | null;
+    /** Name, role and district only. */
+    partners: { name: string; isSignatory: boolean; district: string | null }[];
   } | null;
-  previous: { name: string; status: string | null; address: string | null }[];
+  previous: {
+    name: string;
+    status: string | null;
+    address: string | null;
+    projectId: number | null;
+    description: string | null;
+    landType: string | null;
+    district: string | null;
+    expectedCompletion: string | null;
+    monthsDelayed: number | null;
+    casesPending: boolean | null;
+    caseDetails: string | null;
+    paymentPending: boolean | null;
+    completionCertUid: string | null;
+  }[];
   blocks: {
     name: string;
     startDate: string | null;
     endDate: string | null;
     progressPct: number | null;
-    stages: { stage: string; sortOrder: number; donePct: number; plannedStart: string | null; plannedEnd: string | null }[];
+    floors: number | null;
+    lifts: number | null;
+    slabs: number | null;
+    slabsDone: number | null;
+    unitsBooked: number | null;
+    stages: {
+      stage: string;
+      sortOrder: number;
+      donePct: number;
+      plannedStart: string | null;
+      plannedEnd: string | null;
+      actualStart: string | null;
+      actualEnd: string | null;
+    }[];
   }[];
-  amenities: { amenity: string; donePct: number }[];
+  amenities: {
+    amenity: string;
+    donePct: number;
+    plannedStart: string | null;
+    plannedEnd: string | null;
+    remarks: string | null;
+  }[];
   trend: { label: string; sortOrder: number; progressPct: number }[];
   quarters: {
     quarter: string;
@@ -114,6 +172,43 @@ const num = (v: J): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const str = (v: J): string | null => (typeof v === "string" && v.trim() && v.trim() !== "NA" ? v.trim() : null);
+/** A whole, non-negative count; GujRERA sends them as numbers or strings. */
+const count = (v: J): number | null => {
+  const n = num(v);
+  return n != null && n >= 0 && n <= 1_000_000 ? Math.round(n) : null;
+};
+/** Free text, minus the placeholders filers type into required boxes ("-", "NA", "nil"). */
+const note = (v: J, max = 500): string | null => {
+  const s = typeof v === "number" ? String(v) : str(v);
+  if (!s || /^[-.\s0]*$|^(n\.?a\.?|nil|none|null)$/i.test(s)) return null;
+  return s.slice(0, max);
+};
+/**
+ * An architect's remark, unless it only repeats the done % or says nothing: "70", "Done", "WIP", "Yet to
+ * start", "Nill". Remarks like "Self developed" or "Borewell" say who provides it or how, and are kept.
+ */
+const EMPTY_REMARK = new RegExp(
+  [
+    "^[\\d.\\s%]+$",
+    "^(no\\s+)?remarks?$",
+    "^nill?$",
+    "^(ok|yes|no|wip|pending|provided)$",
+    "^(work\\s+)?(is\\s+)?(done|completed?|complited|in\\s+progress|progress|under\\s+(process|progress))$",
+    "^working\\s+(in\\s+)?progress$",
+    "^(work\\s+)?(is\\s+)?(not\\s+)?(yet\\s+)?(to\\s+be\\s+)?(start|started|commenced?)(\\s+yet)?$",
+    "^(work\\s+)?(yet\\s+)?to\\s+(be\\s+)?(start|started|commence)$",
+    "^(work\\s+)?not\\s+(yet\\s+)?(start|started|commenced)(\\s+yet)?$",
+  ].join("|"),
+  "i",
+);
+const remark = (v: J): string | null => {
+  const s = note(v);
+  return s && !EMPTY_REMARK.test(s.replace(/[.\s]+$/, "")) ? s : null;
+};
+const yesNo = (v: J): boolean | null => {
+  const s = str(v)?.toUpperCase();
+  return s === "YES" ? true : s === "NO" ? false : null;
+};
 
 /** dd-MM-yyyy, or ISO-ish ("2025-04-30T00:00..." / "2025-07-07 10:57:11.0"), to YYYY-MM-DD. Null if not a real date. */
 export function iso(v: J): string | null {
@@ -137,6 +232,15 @@ const STAGES: [label: string, key: string, done: string, hideWhen?: string][] = 
   ["Staircases", "staircase", "staircases"],
   ["External work", "external", "externalDetail"],
   ["Installations", "installation", "installationOfAll"],
+  ["Common areas", "common", "commonWorkDone"],
+];
+
+/** Newer Form 1 versions add these with a done % but no dates; listed only when the block proposes them. */
+const EXTRA_STAGES: [label: string, key: string][] = [
+  ["Plumbing", "plumbing"],
+  ["Plaster", "plaster"],
+  ["Terrace waterproofing", "terrace"],
+  ["Lifts", "lifts"],
 ];
 
 const AMENITIES: [key: string, label: string][] = [
@@ -159,7 +263,26 @@ const AMENITIES: [key: string, label: string][] = [
   ["useofRenewableEnergy", "Renewable energy"],
   ["security", "Security"],
   ["letterBox", "Letter boxes"],
+  ["compoundWall", "Compound wall"],
+  ["plinthProtection", "Plinth protection"],
+  ["waterTank", "Water tank"],
+  ["otherRequirement", "Other works"],
 ];
+
+/**
+ * Project-wide NOCs from the architect's certificate. Not read: the railway, highway, metro, high-tension
+ * line, gas line, ONGC, irrigation, Disturbed Areas Act, jail, coastal zone, ASI and forest slots. The form
+ * asks for every one, and the same ~4,100 projects fill all twelve, mostly with "not applicable" letters;
+ * at ~50,000 rows they cost more database space than they are worth.
+ */
+const NOCS: [label: string, key: string][] = [
+  ["Non-agricultural (NA) order", "nonAgriculturedocUId"],
+  ["Environment clearance", "environmentDocUId"],
+  ["Airport NOC", "airportDocUId"],
+];
+
+/** GujRERA's own site, which filers enter when they have no website. */
+const NOT_A_WEBSITE = /gujrera\.gujarat\.gov\.in/i;
 
 const DOCS: [label: string, key: string][] = [
   ["Approved layout plan", "approveLayoutPlanDocUId"],
@@ -277,6 +400,20 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
         donePct: num(b[done]) ?? 0,
         plannedStart: iso(b[`${key}StartDate`]),
         plannedEnd: iso(b[`${key}EndDate`]),
+        actualStart: iso(b[`${key}ActStartDate`]),
+        actualEnd: iso(b[`${key}ActEndDate`]),
+      });
+    }
+    for (const [label, key] of EXTRA_STAGES) {
+      if (b[`${key}ProposedFlag`] !== true) continue;
+      stages.push({
+        stage: label,
+        sortOrder: stages.length,
+        donePct: num(b[`${key}WorkDone`]) ?? 0,
+        plannedStart: null,
+        plannedEnd: null,
+        actualStart: null,
+        actualEnd: null,
       });
     }
     return {
@@ -284,6 +421,11 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
       startDate: iso(b.devStartDate),
       endDate: iso(b.devEndDate),
       progressPct: num(b.blockProgress),
+      floors: count(b.noOfFloors),
+      lifts: count(b.noOfLifts),
+      slabs: count(b.totalNoOfSlabs),
+      slabsDone: count(b.noOfCmpltdWorkRccSlabs),
+      unitsBooked: count(b.noOfUnitsBooked),
       stages,
     };
   });
@@ -292,6 +434,9 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
   const amenities = AMENITIES.filter(([k]) => fb[`${k}YesNo`] === "YES").map(([k, label]) => ({
     amenity: label,
     donePct: num(fb[`${k}WorkDone`]) ?? 0,
+    plannedStart: iso(fb[`${k}StartActivityDate`]),
+    plannedEnd: iso(fb[`${k}EndActivityDate`]),
+    remarks: remark(fb[`${k}Remarks`]),
   }));
 
   // Form 2: engineer-certified cost incurred
@@ -351,6 +496,36 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
   addDoc("Registration certificate", a.certificateUid);
   for (const [label, key] of DOCS) addDoc(label, pdoc[key]);
 
+  // NOCs. Filers often upload one file for every NOC, so a file is listed once, under all the names it covers.
+  const nocs = new Map<string, string[]>();
+  const addNoc = (label: string, uid: unknown) => {
+    if (typeof uid !== "string" || !uid || seen.has(uid)) return;
+    nocs.set(uid, [...(nocs.get(uid) ?? []), label]);
+  };
+  const nd = noc?.formOneNOCDoc ?? {};
+  for (const [label, key] of NOCS) addNoc(label, nd[key]);
+  for (const o of (nd.otherNOCList ?? []) as J[]) {
+    const name = note(o.nocDocName, 80);
+    if (name) addNoc(name, o.otherNocDocUId);
+  }
+  for (const n of (noc?.blocksNocDocList ?? []) as J[]) {
+    const block = note(String(n.blockName ?? ""), 80);
+    const at = (label: string) => (block ? `${label} · ${block}` : label);
+    addNoc(at("Fire NOC"), n.fireDocUId);
+    addNoc(at("Lift licence"), n.liftDocUId);
+    addNoc(at("BU plan"), n.buMapDocUId);
+    for (const o of (n.blockotherNOCList ?? []) as J[]) {
+      const name = note(o.nocDocName, 80);
+      if (name) addNoc(at(name), o.nocOtherDocUId);
+    }
+  }
+  for (const [uid, labels] of nocs) {
+    addDoc(
+      labels.length === 1 ? labels[0]! : `One file for ${labels.length} NOCs: ${labels.slice(0, 3).join(", ")}${labels.length > 3 ? ", …" : ""}`,
+      uid,
+    );
+  }
+
   const permissions: DetailData["permissions"] = ((noc?.blocksNocDocList ?? []) as J[])
     .filter((n) => n.buCheck === "YES")
     .map((n) => ({
@@ -378,14 +553,27 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
           incorporatedOn: iso(pr.dateOfIncorporation),
           registeredOn: iso(pr.registeredOn),
           status: str(pr.status),
+          district: str(pr.entities_districtName) ?? str(pr.districtName),
+          groupName: note(pr.entities_developerGroupName, 200),
+          website: (() => {
+            const w = note(pr.entities_websiteUrl, 300);
+            return w && !NOT_A_WEBSITE.test(w) && !/\s/.test(w) ? w : null;
+          })(),
+          experienceYears: count(pr.entities_experienceInState),
+          declaredProjects: count(pr.entities_totalProjects),
+          declaredCompleted: count(pr.entities_noOfProjectsCompleted),
+          declaredOngoing: count(pr.entities_ongoingProjects),
+          // Name, role and district only: PAN, Aadhaar, phone, email, address and photos are never read.
           partners: [
             ...(pr.authorizedSignatoryList ?? []).slice(0, 1).map((x: J) => ({
               name: fullName(x, "authsignFirstName", "authsignMiddleName", "authsignLastName"),
               isSignatory: true,
+              district: str(x.authsignDistrictName),
             })),
             ...(pr.assosiateList ?? []).map((x: J) => ({
               name: fullName(x, "associateFirstName", "associateMiddleName", "associateLastName"),
               isSignatory: false,
+              district: str(x.assocaiteDistrictName),
             })),
           ].filter((x) => x.name),
         }
@@ -436,12 +624,39 @@ export async function fetchDetail(id: number, coverUid: string | null): Promise<
       reraAccountWithdrawn: rb ? num(rb.withdrwalAmt) : null,
       reraAccountBalance: rb ? num(rb.closingBal) : null,
       reraAccountStatementTo: rb ? iso(rb.closingDate) : null,
+      taluka: str(pd.subDistName),
+      village: note(pd.moje, 200),
+      tpScheme: [note(pd.tPNo, 40) && `TP ${note(pd.tPNo, 40)}`, note(pd.tPName, 200)].filter(Boolean).join(" · ") || null,
+      finalPlotNo: note(pd.finalPlotNo, 200),
+      revenueSurveyNo: note(pd.revenueSurveyNo, 200),
+      citySurveyNo: note(pd.citySurveyNo, 200),
+      openParkingM2: num(pd.openParkingArea),
+      coveredParkingM2: num(pd.coveredParkingArea),
+      parkingForSale: count(pd.noOfParkinfForSale),
+      form1Architect: note(f1d.architectName, 200),
+      form1CoaRegNo: note(f1d.coaRegNo, 100),
+      form1SiteVisitOn: iso(f1d.physicalVisitDate),
+      form1SubmittedOn: iso(f1d.submitedOn),
+      form1PdfUid: str(f1d.formOnePdfUId),
+      form2Engineer: note(f2?.engineerName, 200),
+      form2SiteVisitOn: iso(f2?.physicalVisitDateToSite),
+      form2SubmittedOn: iso(f2?.formTwoSubmittedOn),
     },
     promoter,
     previous: (prev?.data?.pervlist ?? []).map((o: J) => ({
       name: String(o.projectName ?? "—"),
       status: str(o.projectCurrentStatus),
       address: str(o.projectAddress),
+      projectId: count(o.projectRegId),
+      description: note(o.projectDescription),
+      landType: note(o.typeOfLand, 200),
+      district: str(o.distName),
+      expectedCompletion: iso(o.expectedCompletionDate),
+      monthsDelayed: count(o.noOfMonthDelayed),
+      casesPending: yesNo(o.isCasesPending),
+      caseDetails: note(o.caseDetails, 1000),
+      paymentPending: yesNo(o.isPaymentPending),
+      completionCertUid: str(o.projectCompletionCertUId),
     })),
     blocks,
     amenities,

@@ -283,10 +283,52 @@ export function SummaryExtras({ d }: { d: ProjectDetail | null | undefined }) {
             </Row>
             <Row label="Blocks">{d.blockCount ?? "—"}</Row>
             <Row label="Covered parking">{d.coveredParking ?? "—"}</Row>
+            {d.parking.coveredM2 != null && (
+              <Row label="Covered parking area">{formatArea(d.parking.coveredM2, unit)}</Row>
+            )}
+            {d.parking.openM2 != null && (
+              <Row label="Open parking area">{formatArea(d.parking.openM2, unit)}</Row>
+            )}
+            {d.parking.forSale != null && (
+              <Row label="Parking for sale">{d.parking.forSale}</Row>
+            )}
           </dl>
         </CardContent>
       </Card>
+
+      {d.landRecords && <LandRecords r={d.landRecords} />}
     </>
+  );
+}
+
+/** The numbers a buyer's lawyer looks the land up by. */
+function LandRecords({ r }: { r: NonNullable<ProjectDetail["landRecords"]> }) {
+  const rows: [string, string | null][] = [
+    ["Taluka", r.taluka],
+    ["Village (moje)", r.village],
+    ["Town planning scheme", r.tpScheme],
+    ["Final plot no.", r.finalPlotNo],
+    ["Revenue survey no.", r.revenueSurveyNo],
+    ["City survey no.", r.citySurveyNo],
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Land records</CardTitle>
+        <CardDescription>As filed with GujRERA, for checking title at the revenue office</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <dl className="grid grid-cols-2 gap-4">
+          {rows
+            .filter(([, v]) => v)
+            .map(([label, v]) => (
+              <Row key={label} label={label}>
+                <span className="break-words">{v}</span>
+              </Row>
+            ))}
+        </dl>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -295,8 +337,12 @@ export function SummaryExtras({ d }: { d: ProjectDetail | null | undefined }) {
 /** Long lists (one entry per block, up to hundreds) show this many until asked for all. */
 const LIST_SHOWN = 8;
 
+/** Documents: the project's own files, then NOCs, which can run to one per block. */
+const DOCS_SHOWN = 20;
+
 export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
   const [allPermissions, setAllPermissions] = useState(false);
+  const [allDocs, setAllDocs] = useState(false);
   if (d === undefined) {
     return (
       <>
@@ -314,18 +360,29 @@ export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
             <CardTitle>Project documents</CardTitle>
             <CardDescription>Public files on GujRERA</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-3">
             <ul className="flex flex-col gap-2">
-              {d.docs.map((x) => (
+              {(allDocs ? d.docs : d.docs.slice(0, DOCS_SHOWN)).map((x) => (
                 <li
                   key={x.uid}
                   className="flex items-center justify-between gap-2 text-sm"
                 >
-                  {x.label}
+                  <span className="min-w-0 break-words">{x.label}</span>
                   <FileLink uid={x.uid}>Download</FileLink>
                 </li>
               ))}
             </ul>
+            {d.docs.length > DOCS_SHOWN && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start max-md:h-10"
+                aria-expanded={allDocs}
+                onClick={() => setAllDocs(!allDocs)}
+              >
+                {allDocs ? "Show fewer" : `Show all ${d.docs.length} documents`}
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}
@@ -338,7 +395,8 @@ export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
               Architect, engineer and CA certificates per filing
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-4">
+            <CertifiedBy c={d.certifiedBy} />
             <ul className="flex flex-col divide-y">
               {d.filings.map((f, i) => (
                 <li
@@ -407,6 +465,44 @@ export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
           </CardContent>
         </Card>
       )}
+    </>
+  );
+}
+
+/** Who signed the latest progress certificates, and when they last saw the site. */
+function CertifiedBy({ c }: { c: ProjectDetail["certifiedBy"] }) {
+  if (!c.architect && !c.engineer) return null;
+  return (
+    <>
+      <dl className="grid grid-cols-2 gap-4">
+        {c.architect && (
+          <Row label="Architect (Form 1)">
+            <span className="flex flex-col gap-0.5">
+              {c.architect.name}
+              <span className="text-xs text-muted-foreground">
+                {[
+                  c.architect.coaRegNo && `COA ${c.architect.coaRegNo}`,
+                  c.architect.visitedOn && `site visit ${fmtDate(c.architect.visitedOn)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
+              </span>
+              {c.architect.pdf && <FileLink uid={c.architect.pdf}>Certificate</FileLink>}
+            </span>
+          </Row>
+        )}
+        {c.engineer && (
+          <Row label="Engineer (Form 2)">
+            <span className="flex flex-col gap-0.5">
+              {c.engineer.name}
+              <span className="text-xs text-muted-foreground">
+                {c.engineer.visitedOn ? `site visit ${fmtDate(c.engineer.visitedOn)}` : "—"}
+              </span>
+            </span>
+          </Row>
+        )}
+      </dl>
+      <Separator />
     </>
   );
 }
@@ -497,6 +593,94 @@ function People({
   );
 }
 
+/** Name, status and the problems the developer declared: delays, court cases, unpaid dues. */
+export function PreviousProjectLine({ x }: { x: ProjectDetail["previous"][number] }) {
+  const delayed = x.status === "Delay";
+  return (
+    <>
+      <span className="flex items-start justify-between gap-2">
+        {x.projectId ? (
+          <Link href={`/projects/${x.projectId}`} className="font-medium underline-offset-4 hover:underline">
+            {x.name}
+          </Link>
+        ) : (
+          <span className="font-medium">{x.name}</span>
+        )}
+        {x.status && (
+          <Badge variant={delayed ? "destructive" : "outline"} className="shrink-0">
+            {delayed ? "Delayed" : x.status}
+          </Badge>
+        )}
+      </span>
+      {x.address && <span className="text-xs text-muted-foreground">{x.address}</span>}
+      {(x.expectedCompletion || x.monthsDelayed || x.description) && (
+        <span className="text-xs text-muted-foreground">
+          {[
+            x.description,
+            x.expectedCompletion && `due ${fmtDate(x.expectedCompletion)}`,
+            x.monthsDelayed && `${x.monthsDelayed} months late`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      )}
+      {(x.casesPending || x.paymentPending || x.completionCertUid) && (
+        <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {x.casesPending && <Badge variant="destructive">Court cases pending</Badge>}
+          {x.paymentPending && <Badge variant="destructive">Payment dues pending</Badge>}
+          {x.completionCertUid && <FileLink uid={x.completionCertUid}>Completion certificate</FileLink>}
+        </span>
+      )}
+      {x.caseDetails && <span className="text-xs text-muted-foreground">Cases: {x.caseDetails}</span>}
+    </>
+  );
+}
+
+/** Only a website starting with http(s), or a bare domain, becomes a link. */
+export function websiteHref(w: string): string | null {
+  const url = /^https?:\/\//i.test(w) ? w : /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(w) ? `https://${w}` : null;
+  try {
+    return url && ["http:", "https:"].includes(new URL(url).protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the firm said about itself when registering. */
+export function DeclaredFacts({ p }: { p: NonNullable<ProjectDetail["promoter"]>["declared"] }) {
+  const href = p.website ? websiteHref(p.website) : null;
+  const rows: [string, React.ReactNode][] = [];
+  if (p.groupName) rows.push(["Group", p.groupName]);
+  if (p.experienceYears != null) rows.push(["Years in Gujarat", p.experienceYears]);
+  if (p.projects != null)
+    rows.push([
+      "Projects to date",
+      [`${p.projects}`, p.completed != null && `${p.completed} completed`, p.ongoing != null && `${p.ongoing} ongoing`]
+        .filter(Boolean)
+        .join(" · "),
+    ]);
+  if (href)
+    rows.push([
+      "Website",
+      <a key="w" href={href} target="_blank" rel="noreferrer nofollow" className="break-all text-primary underline-offset-4 hover:underline">
+        {p.website}
+      </a>,
+    ]);
+  if (rows.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs text-muted-foreground">Declared by the developer, not verified by GujRERA</p>
+      <dl className="grid grid-cols-2 gap-4">
+        {rows.map(([label, v]) => (
+          <Row key={label} label={label}>
+            {v}
+          </Row>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export function PromotersTab({ d }: { d: ProjectDetail | null | undefined }) {
   if (d === undefined) {
     return (
@@ -526,15 +710,7 @@ export function PromotersTab({ d }: { d: ProjectDetail | null | undefined }) {
                   key={`${x.name}-${i}`}
                   className="flex flex-col gap-0.5 text-sm"
                 >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="font-medium">{x.name}</span>
-                    {x.status && <Badge variant="outline">{x.status}</Badge>}
-                  </span>
-                  {x.address && (
-                    <span className="text-xs text-muted-foreground">
-                      {x.address}
-                    </span>
-                  )}
+                  <PreviousProjectLine x={x} />
                 </li>
               ))}
             </ul>
@@ -557,29 +733,21 @@ export function PromotersTab({ d }: { d: ProjectDetail | null | undefined }) {
               <Row label="Incorporated">{fmtDate(pr.incorporated)}</Row>
               <Row label="Registered on RERA">{fmtDate(pr.registered)}</Row>
             </dl>
+            <DeclaredFacts p={pr.declared} />
           </CardContent>
         </Card>
       )}
 
-      {pr && (pr.partners.length > 0 || pr.signatory) && (
+      {pr?.signatory && (
         <Card>
           <CardHeader>
-            <CardTitle>Partners / directors</CardTitle>
+            <CardTitle>Authorised signatory</CardTitle>
             <CardDescription>
-              Names only. Contact details are not shown.
+              The person who signs for the developer with GujRERA.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {pr.signatory && (
-              <Row label="Authorised signatory">{pr.signatory}</Row>
-            )}
-            {pr.partners.length > 0 && (
-              <ul className="flex flex-col gap-1.5 text-sm">
-                {pr.partners.map((n, i) => (
-                  <li key={`${n}-${i}`}>{n}</li>
-                ))}
-              </ul>
-            )}
+          <CardContent>
+            <p className="text-sm">{pr.signatory}</p>
           </CardContent>
         </Card>
       )}
@@ -790,6 +958,26 @@ function TrendChart({ points }: { points: ProjectDetail["trend"] }) {
   );
 }
 
+type Block = ProjectDetail["blocks"][number];
+
+/** "4 floors · 1 lift · 3 of 5 slabs cast", from the architect's certificate. */
+function blockFacts(b: Block): string | null {
+  const n = (v: number, one: string, many = `${one}s`) => `${v} ${v === 1 ? one : many}`;
+  return (
+    [
+      b.floors ? n(b.floors, "floor") : null,
+      b.lifts ? n(b.lifts, "lift") : null,
+      b.slabs ? `${b.slabsDone ?? 0} of ${n(b.slabs, "slab")} cast` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || null
+  );
+}
+
+/** Finished after its planned end. ISO dates compare as strings. */
+const finishedLate = (s: Block["stages"][number]) =>
+  s.done >= 100 && !!s.actualEnd && !!s.end && s.actualEnd > s.end;
+
 function Stages({ d }: { d: ProjectDetail }) {
   const blocks = d.blocks.filter((b) => b.stages.length > 0);
   if (blocks.length === 0) return null;
@@ -798,18 +986,23 @@ function Stages({ d }: { d: ProjectDetail }) {
       <CardHeader>
         <CardTitle>Construction stages</CardTitle>
         <CardDescription>
-          Work done per stage, with planned dates
+          Work done per stage, with planned dates and, in newer filings, the actual dates the architect certified
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {blocks.map((b) => (
           <div key={b.name} className="flex flex-col gap-3">
             {(blocks.length > 1 || b.progress != null) && (
-              <div className="flex items-center justify-between text-sm font-medium">
-                Block {b.name}
-                <span className="tabular-nums text-muted-foreground">
-                  {pct(b.progress)}
-                </span>
+              <div className="flex flex-col gap-0.5">
+                <div className="flex items-center justify-between text-sm font-medium">
+                  Block {b.name}
+                  <span className="tabular-nums text-muted-foreground">
+                    {pct(b.progress)}
+                  </span>
+                </div>
+                {blockFacts(b) && (
+                  <span className="text-xs text-muted-foreground">{blockFacts(b)}</span>
+                )}
               </div>
             )}
             <ol className="flex flex-col gap-3 border-l pl-4">
@@ -828,9 +1021,17 @@ function Stages({ d }: { d: ProjectDetail }) {
                     </span>
                   </div>
                   <Progress value={s.done} />
-                  <span className="text-[11px] text-muted-foreground">
-                    {fmtDate(s.start)} → {fmtDate(s.end)}
-                  </span>
+                  {(s.start || s.end) && (
+                    <span className="text-[11px] text-muted-foreground">
+                      Planned {fmtDate(s.start)} → {fmtDate(s.end)}
+                    </span>
+                  )}
+                  {(s.actualStart || s.actualEnd) && (
+                    <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                      Actual {fmtDate(s.actualStart)} → {fmtDate(s.actualEnd)}
+                      {finishedLate(s) && <Badge variant="destructive">After planned end</Badge>}
+                    </span>
+                  )}
                 </li>
               ))}
             </ol>
@@ -863,6 +1064,14 @@ function AmenityProgress({ d }: { d: ProjectDetail }) {
               </span>
             </div>
             <Progress value={a.done} />
+            {(a.start || a.end) && (
+              <span className="text-[11px] text-muted-foreground">
+                Planned {fmtDate(a.start)} → {fmtDate(a.end)}
+              </span>
+            )}
+            {a.remarks && (
+              <span className="text-[11px] text-muted-foreground">Architect: {a.remarks}</span>
+            )}
           </div>
         ))}
       </CardContent>

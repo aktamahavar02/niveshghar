@@ -30,12 +30,14 @@ export const NAV = [
   { href: "/compare", label: "Compare", icon: GitCompareIcon },
 ] as const;
 
+/** Sidebar only: the phone's tab bar has room for five, so these sit in its Account menu instead. */
+export const MORE_NAV = [{ href: "/developers", label: "Developers", icon: Building2Icon }] as const;
+
 export const isNavActive = (href: string, pathname: string) =>
   href === "/" ? pathname === "/" || pathname.startsWith("/projects") : pathname.startsWith(href);
 
 /** From the README roadmap. Shown disabled until they exist. */
 const COMING_SOON = [
-  { label: "Developers", icon: Building2Icon },
   { label: "Legal cases", icon: ScaleIcon },
   { label: "Alerts", icon: BellIcon },
 ];
@@ -89,7 +91,7 @@ export default function AppSidebar() {
       </div>
 
       <nav className="flex min-h-0 flex-1 flex-col gap-1">
-        {NAV.map(({ href, label, icon: Icon }) => {
+        {[...NAV, ...MORE_NAV].map(({ href, label, icon: Icon }) => {
           const active = isNavActive(href, pathname);
           return (
             // A plain link styled as a button, so screen readers announce it as a link.

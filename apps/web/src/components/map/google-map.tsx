@@ -256,15 +256,10 @@ export default function GoogleMap(props: MapCanvasProps) {
       .then(() => {
         if (cancelled) return;
         const { start, scrollZoom = true } = latest.current;
-        // Phones pinch to zoom, and the wide type bar and street view peg do not fit or work by touch.
-        const narrow = window.matchMedia("(max-width: 767px)").matches;
-        const instance = new google.maps.Map(el, {
-          center: start.center,
-          zoom: start.zoom,
-          maxZoom: 20,
-          mapId: MAP_ID,
-          renderingType: google.maps.RenderingType.VECTOR,
-          mapTypeId: latest.current.mapType ?? readMapType(),
+        // Phones pinch to zoom, and the wide type bar and street view peg do not fit or work by touch. Followed
+        // live, so a rotated tablet or resized window gets the right controls without a reload.
+        const phone = window.matchMedia("(max-width: 767px)");
+        const controls = (narrow: boolean): google.maps.MapOptions => ({
           mapTypeControl: true,
           mapTypeControlOptions: {
             style: narrow ? google.maps.MapTypeControlStyle.DROPDOWN_MENU : google.maps.MapTypeControlStyle.HORIZONTAL_BAR,
@@ -276,6 +271,15 @@ export default function GoogleMap(props: MapCanvasProps) {
           zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM },
           streetViewControl: !narrow,
           streetViewControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM },
+        });
+        const instance = new google.maps.Map(el, {
+          ...controls(phone.matches),
+          center: start.center,
+          zoom: start.zoom,
+          maxZoom: 20,
+          mapId: MAP_ID,
+          renderingType: google.maps.RenderingType.VECTOR,
+          mapTypeId: latest.current.mapType ?? readMapType(),
           fullscreenControl: false,
           rotateControl: false,
           cameraControl: false,
@@ -314,7 +318,11 @@ export default function GoogleMap(props: MapCanvasProps) {
         // Grabbing the map during a flight hands control back to the user.
         el.addEventListener("pointerdown", stop, { capture: true });
         el.addEventListener("wheel", stop, { capture: true, passive: true });
+        const onPhoneChange = (e: MediaQueryListEvent) => instance.setOptions(controls(e.matches));
+        phone.addEventListener("change", onPhoneChange);
+
         cleanup = () => {
+          phone.removeEventListener("change", onPhoneChange);
           stop();
           for (const l of listeners) l.remove();
           el.removeEventListener("pointerdown", stop, { capture: true });
