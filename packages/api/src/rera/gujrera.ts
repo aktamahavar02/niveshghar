@@ -1,9 +1,10 @@
 /**
- * The only place that talks to gujrera.gujarat.gov.in. Runs in a signed-in user's browser and in the bulk
- * fetch scripts. Never on the deployed server: GujRERA drops connections from Vercel's network.
+ * The only place that talks to gujrera.gujarat.gov.in. Runs in a signed-in user's browser or phone app and in
+ * the bulk fetch scripts. Never on the deployed server: GujRERA drops connections from Vercel's network.
  */
 export const BASE = "https://gujrera.gujarat.gov.in/";
 
+/** True in browsers and in React Native (which defines `window`); both get the minimal headers below. */
 const inBrowser = typeof window !== "undefined";
 
 /** Browsers refuse to set most of these, and non-safelisted headers would force a preflight on every GET. */
@@ -68,6 +69,14 @@ function release() {
   else inFlight--;
 }
 
+/** `AbortSignal.timeout` is missing on some runtimes (older React Native), so fall back to a controller. */
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
 async function call<T>(path: string, init: RequestInit, attempts: number): Promise<T | null> {
   if (source) return (source(path, init.body ? JSON.parse(String(init.body)) : undefined) as T | null) ?? null;
   if (gujreraBlocked()) return null;
@@ -77,7 +86,7 @@ async function call<T>(path: string, init: RequestInit, attempts: number): Promi
       let json: T;
       try {
         apiCalls++;
-        const res = await fetch(BASE + path, { ...init, headers: headersFor(init.method ?? "GET"), signal: AbortSignal.timeout(20_000) });
+        const res = await fetch(BASE + path, { ...init, headers: headersFor(init.method ?? "GET"), signal: timeoutSignal(20_000) });
         if (res.status >= 500 || res.status === 404) return null; // "No value present": project has no such data
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         json = (await res.json()) as T;

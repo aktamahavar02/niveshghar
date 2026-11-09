@@ -1,62 +1,16 @@
-import { Button, Column, Host, Text as ExpoUIText } from "@expo/ui";
-import { Stack, router } from "expo-router";
-import { Text, View, StyleSheet } from "react-native";
+import { Stack, useRouter } from "expo-router";
 
-import { Container } from "@/components/container";
-import { NAV_THEME } from "@/lib/constants";
-import { useColorScheme } from "@/lib/use-color-scheme";
+import { Button, Message } from "@/components/ui";
 
 export default function NotFoundScreen() {
-  const { colorScheme } = useColorScheme();
-  const theme = colorScheme === "dark" ? NAV_THEME.dark : NAV_THEME.light;
-
+  const router = useRouter();
   return (
     <>
-      <Stack.Screen options={{ title: "Oops!" }} />
-      <Container>
-        <View style={styles.container}>
-          <View style={styles.content}>
-            <Text style={styles.emoji}>🤔</Text>
-            <Host matchContents={{ vertical: true }}>
-              <Column spacing={12} alignment="center">
-                <ExpoUIText
-                  textStyle={{
-                    color: theme.text,
-                    fontSize: 20,
-                    fontWeight: "bold",
-                    textAlign: "center",
-                  }}
-                >
-                  Page Not Found
-                </ExpoUIText>
-                <ExpoUIText
-                  textStyle={{ color: theme.text, fontSize: 14, textAlign: "center" }}
-                  style={{ opacity: 0.7 }}
-                >
-                  Sorry, the page you're looking for doesn't exist.
-                </ExpoUIText>
-                <Button label="Go to Home" variant="outlined" onPress={() => router.replace("/")} />
-              </Column>
-            </Host>
-          </View>
-        </View>
-      </Container>
+      <Stack.Screen options={{ title: "Not found" }} />
+      <Message
+        title="This screen doesn't exist"
+        action={<Button onPress={() => router.replace("/")}>Go to projects</Button>}
+      />
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 16,
-  },
-  content: {
-    alignItems: "center",
-  },
-  emoji: {
-    fontSize: 48,
-    marginBottom: 16,
-  },
-});
