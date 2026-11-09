@@ -1,0 +1,117 @@
+# Builds the Android app (apps/native) and publishes the APK as a GitHub release.
+#
+# Runs on pushes to master that change apps/native/, or by hand from the Actions tab.
+# The APK is built locally on the runner (expo prebuild + Gradle), so no EAS account is needed.
+#
+# Signing: set these repository secrets to sign with your own key, so a new APK installs over the old one:
+#   ANDROID_KEYSTORE_BASE64   base64 of the .jks file
+#   ANDROID_KEYSTORE_PASSWORD
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+# Without them the APK is signed with a throwaway debug key: it installs, but each release needs the previous
+# one uninstalled first. Never change the key once people have installed the app.
+name: Android release
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "apps/native/**"
+      - ".github/workflows/android-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and upload the APK
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Baked into the app at build time. Public by design (EXPO_PUBLIC_*): never put a secret here.
+      EXPO_PUBLIC_SERVER_URL: https://niveshghar.vercel.app/api
+      NODE_ENV: production
+      # Secrets cannot be tested in `if:` directly, so expose whether a signing key is set.
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # version comes from packageManager in package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set version
+        id: version
+        working-directory: apps/native
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          # versionCode must grow with every release for Android to accept an update.
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          "
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=android-v$VERSION-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Generate native Android project
+        working-directory: apps/native
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Build release APK
+        working-directory: apps/native/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Sign with release key
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: apps/native/android/app/build/outputs/apk/release
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BUILD_TOOLS/zipalign" -f -p 4 app-release.apk aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
+            --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
+            --out app-release.apk aligned.apk
+          "$BUILD_TOOLS/apksigner" verify app-release.apk
+          rm -f aligned.apk "$RUNNER_TEMP/release.jks"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          APK="apps/native/android/app/build/outputs/apk/release/app-release.apk"
+          cp "$APK" "niveshghar-$VERSION-$GITHUB_RUN_NUMBER.apk"
+          NOTE="Built from ${GITHUB_SHA::7}."
+          if [ "$HAS_KEYSTORE" != "true" ]; then
+            NOTE="$NOTE Signed with a debug key: uninstall the previous version before installing."
+          fi
+          gh release create "$TAG" "niveshghar-$VERSION-$GITHUB_RUN_NUMBER.apk" \
+            --target "$GITHUB_SHA" \
+            --title "Android $VERSION (build $GITHUB_RUN_NUMBER)" \
+            --notes "$NOTE"
