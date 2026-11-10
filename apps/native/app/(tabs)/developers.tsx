@@ -6,7 +6,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from "r
 
 import { Chip, ChipRow } from "@/components/chip";
 import { SEARCH_FIELD, TabHeader } from "@/components/tab-header";
-import { Badge, Button, Loading, Message } from "@/components/ui";
+import { Badge, Button, Loading, Message } from "@/components/blocks";
 import { useDebounced } from "@/lib/use-debounced";
 import { trpc } from "@/utils/trpc";
 
@@ -31,7 +31,7 @@ export default function DevelopersTab() {
   const total = list.data?.pages[0]?.total;
 
   return (
-    <View className="flex-1 bg-white dark:bg-neutral-950">
+    <View className="flex-1 bg-background">
       <TabHeader title="Developers">
         <TextInput
           value={text}
@@ -65,11 +65,11 @@ export default function DevelopersTab() {
           keyExtractor={(d) => String(d.id)}
           renderItem={({ item: d }) => (
             <Link href={{ pathname: "/developer/[id]", params: { id: d.id } }} asChild>
-              <Pressable className="gap-1.5 border-b border-neutral-200 px-4 py-3 active:bg-neutral-100 dark:border-neutral-800 dark:active:bg-neutral-900">
-                <Text numberOfLines={1} className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
+              <Pressable className="gap-1.5 border-b border-border px-4 py-3 active:bg-accent">
+                <Text numberOfLines={1} className="text-[15px] font-semibold text-foreground">
                   {d.name}
                 </Text>
-                <Text numberOfLines={1} className="text-xs text-neutral-500 dark:text-neutral-400">
+                <Text numberOfLines={1} className="text-xs text-muted-foreground">
                   {[d.type, d.district].filter(Boolean).join(" · ") || "—"}
                 </Text>
                 <View className="flex-row flex-wrap gap-1.5">
@@ -88,7 +88,7 @@ export default function DevelopersTab() {
           onRefresh={() => list.refetch()}
           ListHeaderComponent={
             total != null ? (
-              <Text className="px-4 pt-3 pb-1 text-xs text-neutral-500">{`${total.toLocaleString("en-IN")} developers`}</Text>
+              <Text className="px-4 pt-3 pb-1 text-xs text-muted-foreground">{`${total.toLocaleString("en-IN")} developers`}</Text>
             ) : undefined
           }
           ListEmptyComponent={<Message title="No developers found" />}

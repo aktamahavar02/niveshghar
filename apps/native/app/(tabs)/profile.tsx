@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } fro
 
 import { SignIn, SignUp } from "@/components/auth-form";
 import { TabHeader } from "@/components/tab-header";
-import { Button, Card, Loading, Row } from "@/components/ui";
+import { Button, Card, Loading, Row } from "@/components/blocks";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/utils/trpc";
 
@@ -12,7 +12,7 @@ export default function ProfileTab() {
   const [mode, setMode] = useState<"in" | "up">("in");
 
   return (
-    <View className="flex-1 bg-neutral-50 dark:bg-neutral-950">
+    <View className="flex-1 bg-background">
       <TabHeader title="Profile" />
       {isPending ? (
         <Loading />
@@ -36,7 +36,7 @@ export default function ProfileTab() {
               </Card>
             ) : (
               <>
-                <Text className="text-sm text-neutral-600 dark:text-neutral-400">
+                <Text className="text-sm text-muted-foreground">
                   Sign in to see full project details, save projects and sync them with the website.
                 </Text>
                 {mode === "in" ? <SignIn /> : <SignUp />}

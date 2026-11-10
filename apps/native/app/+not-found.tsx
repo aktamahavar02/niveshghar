@@ -1,6 +1,6 @@
 import { Stack, useRouter } from "expo-router";
 
-import { Button, Message } from "@/components/ui";
+import { Button, Message } from "@/components/blocks";
 
 export default function NotFoundScreen() {
   const router = useRouter();

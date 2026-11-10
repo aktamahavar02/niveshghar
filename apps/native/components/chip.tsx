@@ -11,10 +11,10 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
       className={
         selected
           ? "h-9 justify-center rounded-full bg-blue-600 px-3.5"
-          : "h-9 justify-center rounded-full border border-neutral-300 px-3.5 active:bg-neutral-100 dark:border-neutral-700 dark:active:bg-neutral-800"
+          : "h-9 justify-center rounded-full border border-input px-3.5 active:bg-accent"
       }
     >
-      <Text className={selected ? "text-sm font-medium text-white" : "text-sm text-neutral-800 dark:text-neutral-200"}>
+      <Text className={selected ? "text-sm font-medium text-white" : "text-sm text-foreground"}>
         {label}
       </Text>
     </Pressable>
@@ -34,7 +34,7 @@ export function ChipRow({ label, children }: { label: string; children: React.Re
         contentContainerClassName="items-center gap-2 px-4"
         accessibilityLabel={label}
       >
-        <Text className="mr-1 text-xs font-medium uppercase tracking-wide text-neutral-500">{label}</Text>
+        <Text className="mr-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</Text>
         {children}
       </ScrollView>
     </View>

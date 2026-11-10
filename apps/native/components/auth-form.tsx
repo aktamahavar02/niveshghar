@@ -1,9 +1,13 @@
 import { useForm } from "@tanstack/react-form";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, type TextInputProps, View } from "react-native";
+import { ActivityIndicator, type TextInputProps, View } from "react-native";
 import z from "zod";
 
-import { Card } from "@/components/ui";
+import { Card } from "@/components/blocks";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Text } from "@/components/ui/text";
 import { authClient } from "@/lib/auth-client";
 import { queryClient } from "@/utils/trpc";
 
@@ -27,21 +31,23 @@ function firstMessage(error: unknown): string | null {
     }
     return null;
   }
-  if (typeof error === "object" && typeof (error as { message?: unknown }).message === "string")
-    return (error as { message: string }).message;
+  if (typeof error === "object") {
+    if (typeof (error as { message?: unknown }).message === "string") return (error as { message: string }).message;
+    // A form-level schema reports errors per field: { email: [issue], password: [issue] }.
+    for (const value of Object.values(error)) {
+      const message = firstMessage(value);
+      if (message) return message;
+    }
+  }
   return null;
 }
 
 function Field({ label, ...input }: TextInputProps & { label: string }) {
+  const id = `field-${label.toLowerCase()}`;
   return (
     <View className="gap-1.5">
-      <Text className="text-sm font-medium text-neutral-800 dark:text-neutral-200">{label}</Text>
-      <TextInput
-        {...input}
-        accessibilityLabel={label}
-        placeholderTextColor="#a3a3a3"
-        className="h-12 rounded-lg border border-neutral-300 bg-white px-3 text-base text-neutral-900 focus:border-blue-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-      />
+      <Label nativeID={id}>{label}</Label>
+      <Input {...input} aria-labelledby={id} accessibilityLabel={label} className="h-12" />
     </View>
   );
 }
@@ -84,8 +90,8 @@ function AuthForm({ mode }: { mode: "in" | "up" }) {
           return (
             <View className="gap-3">
               {formError && (
-                <View accessibilityRole="alert" className="rounded-lg bg-red-50 p-3 dark:bg-red-950">
-                  <Text className="text-sm text-red-700 dark:text-red-300">{formError}</Text>
+                <View accessibilityRole="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3">
+                  <Text className="text-sm text-destructive">{formError}</Text>
                 </View>
               )}
               {mode === "up" && (
@@ -135,18 +141,18 @@ function AuthForm({ mode }: { mode: "in" | "up" }) {
                   />
                 )}
               </form.Field>
-              <Pressable
+              <Button
                 onPress={form.handleSubmit}
                 disabled={isSubmitting}
-                accessibilityRole="button"
-                className="mt-1 h-12 items-center justify-center rounded-lg bg-blue-600 active:opacity-80 disabled:opacity-50"
+                size="lg"
+                className="mt-1 h-12"
               >
                 {isSubmitting ? (
-                  <ActivityIndicator color="#ffffff" />
+                  <ActivityIndicator className="text-primary-foreground" />
                 ) : (
-                  <Text className="text-base font-semibold text-white">{mode === "in" ? "Sign in" : "Create account"}</Text>
+                  <Text className="text-base font-semibold">{mode === "in" ? "Sign in" : "Create account"}</Text>
                 )}
-              </Pressable>
+              </Button>
             </View>
           );
         }}

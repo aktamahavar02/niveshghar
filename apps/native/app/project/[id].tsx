@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from "react-native";
 
 import { SaveButton } from "@/components/save-button";
-import { Badge, Button, Card, Loading, Message, Progress, Row, Stat } from "@/components/ui";
+import { Badge, Button, Card, Loading, Message, Progress, Row, Stat } from "@/components/blocks";
 import { colorFor, gujreraFileUrl, formatAsOf, inrCompact, priceRange, pricePerSqft, soldPercent, formatArea } from "@niveshghar/api/rera/format";
 import { useDetail } from "@/lib/use-detail";
 import { trpc } from "@/utils/trpc";
@@ -36,7 +36,7 @@ export default function ProjectScreen() {
         />
       ) : (
         <ScrollView
-          className="flex-1 bg-neutral-50 dark:bg-neutral-950"
+          className="flex-1 bg-background"
           contentContainerClassName="gap-4 pb-10"
           contentInsetAdjustmentBehavior="automatic"
         >
@@ -55,22 +55,24 @@ function Overview({ b }: { b: ProjectBasic }) {
   const price = priceRange(p);
   const rate = pricePerSqft(p);
   const sold = soldPercent(b.inventory);
-  // GujRERA's file server sometimes has no file for a listed id: drop the empty box instead of showing it.
-  const [photoFailed, setPhotoFailed] = useState(false);
+  // GujRERA's file server sometimes has no file for a listed id, or never answers. Keep the photo collapsed until it
+  // has loaded, so a missing or slow photo never leaves an empty box.
+  const [photo, setPhoto] = useState<"loading" | "loaded" | "failed">("loading");
   return (
     <View className="gap-4">
-      {b.coverUid && !photoFailed && (
+      {b.coverUid && photo !== "failed" && (
         <Image
           source={{ uri: gujreraFileUrl(b.coverUid) }}
-          className="h-52 w-full bg-neutral-200 dark:bg-neutral-800"
+          className={photo === "loaded" ? "h-52 w-full bg-muted" : "h-px w-full opacity-0"}
           resizeMode="cover"
-          onError={() => setPhotoFailed(true)}
+          onLoad={() => setPhoto("loaded")}
+          onError={() => setPhoto("failed")}
           accessibilityIgnoresInvertColors
           accessible={false}
         />
       )}
       <View className="gap-2 px-4">
-        <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">{p.name}</Text>
+        <Text className="text-2xl font-bold text-foreground">{p.name}</Text>
         {b.promoterId ? (
           <Link href={{ pathname: "/developer/[id]", params: { id: b.promoterId } }} asChild>
             <Pressable hitSlop={6} className="self-start py-1">
@@ -78,13 +80,13 @@ function Overview({ b }: { b: ProjectBasic }) {
             </Pressable>
           </Link>
         ) : (
-          <Text className="text-[15px] text-neutral-600 dark:text-neutral-400">{p.promoter ?? "Promoter not listed"}</Text>
+          <Text className="text-[15px] text-muted-foreground">{p.promoter ?? "Promoter not listed"}</Text>
         )}
-        {p.address && <Text className="text-sm text-neutral-600 dark:text-neutral-400">{p.address}</Text>}
+        {p.address && <Text className="text-sm text-muted-foreground">{p.address}</Text>}
         <View className="flex-row flex-wrap items-center gap-1.5">
-          <View className="flex-row items-center gap-1.5 rounded-md border border-neutral-200 px-2 py-0.5 dark:border-neutral-800">
+          <View className="flex-row items-center gap-1.5 rounded-md border border-border px-2 py-0.5">
             <View className="size-2 rounded-full" style={{ backgroundColor: colorFor(p.projectType) }} />
-            <Text className="text-xs text-neutral-700 dark:text-neutral-300">{p.projectType ?? "Other"}</Text>
+            <Text className="text-xs text-foreground">{p.projectType ?? "Other"}</Text>
           </View>
           <Badge>{b.regNo}</Badge>
         </View>
@@ -106,18 +108,18 @@ function Overview({ b }: { b: ProjectBasic }) {
       {b.progress?.overall != null && (
         <View className="gap-1.5 px-4">
           <View className="flex-row justify-between">
-            <Text className="text-sm text-neutral-600 dark:text-neutral-400">Construction progress</Text>
-            <Text className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">{Math.round(b.progress.overall)}%</Text>
+            <Text className="text-sm text-muted-foreground">Construction progress</Text>
+            <Text className="text-sm font-semibold text-foreground">{Math.round(b.progress.overall)}%</Text>
           </View>
           <Progress value={b.progress.overall} />
           {b.progress.timeElapsed != null && (
-            <Text className="text-xs text-neutral-500">{`${Math.round(b.progress.timeElapsed)}% of the RERA timeline has passed`}</Text>
+            <Text className="text-xs text-muted-foreground">{`${Math.round(b.progress.timeElapsed)}% of the RERA timeline has passed`}</Text>
           )}
         </View>
       )}
 
       {b.description && (
-        <Text className="px-4 text-sm leading-5 text-neutral-700 dark:text-neutral-300" numberOfLines={6}>
+        <Text className="px-4 text-sm leading-5 text-foreground" numberOfLines={6}>
           {b.description}
         </Text>
       )}
@@ -134,7 +136,7 @@ function FullDetail({ id }: { id: number }) {
   if (state.auth === "signed-out")
     return (
       <Card title="Sign in to see more">
-        <Text className="text-sm text-neutral-600 dark:text-neutral-400">
+        <Text className="text-sm text-muted-foreground">
           Stage-wise progress, RERA compliance, promoter, documents and unit-wise booking are available after you sign in.
         </Text>
         <Button onPress={() => router.navigate("/profile")}>Sign in</Button>
@@ -144,13 +146,13 @@ function FullDetail({ id }: { id: number }) {
     return (
       <View className="items-center gap-2 py-6">
         <ActivityIndicator />
-        {state.refreshing && <Text className="text-xs text-neutral-500">Getting the latest from GujRERA…</Text>}
+        {state.refreshing && <Text className="text-xs text-muted-foreground">Getting the latest from GujRERA…</Text>}
       </View>
     );
   if (state.detail === null)
     return (
       <Card title="Details not available">
-        <Text className="text-sm text-neutral-600 dark:text-neutral-400">
+        <Text className="text-sm text-muted-foreground">
           GujRERA could not be reached for this project. Check your connection and try again.
         </Text>
         <Button variant="outline" onPress={state.retry}>
@@ -163,7 +165,7 @@ function FullDetail({ id }: { id: number }) {
   return (
     <>
       {state.refreshing && (
-        <Text className="text-xs text-neutral-500">Updating from GujRERA… showing the saved copy meanwhile.</Text>
+        <Text className="text-xs text-muted-foreground">Updating from GujRERA… showing the saved copy meanwhile.</Text>
       )}
       <Summary d={d} />
       <Construction d={d} />
@@ -171,7 +173,7 @@ function FullDetail({ id }: { id: number }) {
       <Promoter d={d} />
       <LandRecords d={d} />
       <Documents d={d} />
-      <Text className="text-center text-xs text-neutral-500">
+      <Text className="text-center text-xs text-muted-foreground">
         {`From GujRERA, fetched ${formatAsOf(d.fetchedAt)}${state.refreshFailed ? " · latest refresh failed" : ""}`}
       </Text>
     </>
@@ -199,13 +201,13 @@ function Construction({ d }: { d: ProjectDetail }) {
   return (
     <Card title="Construction">
       {d.blocks.map((b) => (
-        <View key={b.name} className="gap-2 border-t border-neutral-100 pt-3 first:border-t-0 first:pt-0 dark:border-neutral-800">
+        <View key={b.name} className="gap-2 border-t border-border pt-3 first:border-t-0 first:pt-0">
           <View className="flex-row justify-between">
-            <Text className="font-medium text-neutral-900 dark:text-neutral-100">{b.name}</Text>
-            <Text className="text-sm text-neutral-600 dark:text-neutral-400">{b.progress != null ? `${Math.round(b.progress)}%` : "—"}</Text>
+            <Text className="font-medium text-foreground">{b.name}</Text>
+            <Text className="text-sm text-muted-foreground">{b.progress != null ? `${Math.round(b.progress)}%` : "—"}</Text>
           </View>
           {b.progress != null && <Progress value={b.progress} />}
-          <Text className="text-xs text-neutral-500">
+          <Text className="text-xs text-muted-foreground">
             {[
               b.floors != null && `${b.floors} floors`,
               b.lifts != null && `${b.lifts} lift${b.lifts === 1 ? "" : "s"}`,
@@ -216,11 +218,11 @@ function Construction({ d }: { d: ProjectDetail }) {
           </Text>
           {b.stages.map((s) => (
             <View key={s.label} className="flex-row items-center gap-3">
-              <Text className="flex-1 text-sm text-neutral-700 dark:text-neutral-300">{s.label}</Text>
+              <Text className="flex-1 text-sm text-foreground">{s.label}</Text>
               <View className="w-20">
                 <Progress value={s.done} />
               </View>
-              <Text className="w-10 text-right text-xs text-neutral-600 dark:text-neutral-400">{`${Math.round(s.done)}%`}</Text>
+              <Text className="w-10 text-right text-xs text-muted-foreground">{`${Math.round(s.done)}%`}</Text>
             </View>
           ))}
         </View>
@@ -267,7 +269,7 @@ function Promoter({ d }: { d: ProjectDetail }) {
       {withCases > 0 && (
         <Badge tone="warn">{`${withCases} earlier project${withCases === 1 ? "" : "s"} with court cases pending`}</Badge>
       )}
-      <Text className="text-xs text-neutral-500">Declared facts come from the developer and are not verified by GujRERA.</Text>
+      <Text className="text-xs text-muted-foreground">Declared facts come from the developer and are not verified by GujRERA.</Text>
     </Card>
   );
 }
@@ -307,7 +309,7 @@ function Documents({ d }: { d: ProjectDetail }) {
           key={doc.uid + doc.label}
           onPress={() => WebBrowser.openBrowserAsync(gujreraFileUrl(doc.uid))}
           accessibilityRole="link"
-          className="min-h-11 justify-center border-t border-neutral-100 first:border-t-0 dark:border-neutral-800"
+          className="min-h-11 justify-center border-t border-border first:border-t-0"
         >
           <Text className="text-sm text-blue-600">{doc.label}</Text>
         </Pressable>

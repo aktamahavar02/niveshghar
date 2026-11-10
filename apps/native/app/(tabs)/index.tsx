@@ -6,7 +6,7 @@ import { ActivityIndicator, FlatList, Text, TextInput, View } from "react-native
 import { Chip, ChipRow } from "@/components/chip";
 import { ProjectRow } from "@/components/project-row";
 import { SEARCH_FIELD, TabHeader } from "@/components/tab-header";
-import { Button, Loading, Message } from "@/components/ui";
+import { Button, Loading, Message } from "@/components/blocks";
 import { TYPE_LABELS } from "@niveshghar/api/rera/format";
 import { useDebounced } from "@/lib/use-debounced";
 import { trpc } from "@/utils/trpc";
@@ -52,7 +52,7 @@ export default function ProjectsTab() {
   const toggleType = (t: string) => setTypes((s) => (s.includes(t) ? s.filter((x) => x !== t) : [...s, t]));
 
   return (
-    <View className="flex-1 bg-white dark:bg-neutral-950">
+    <View className="flex-1 bg-background">
       <TabHeader title="Projects">
         <TextInput
           value={text}
@@ -105,7 +105,7 @@ export default function ProjectsTab() {
             list.isFetchingNextPage ? (
               <ActivityIndicator className="py-4" />
             ) : items.length > 0 && !list.hasNextPage ? (
-              <Text className="py-4 text-center text-xs text-neutral-500">{items.length} projects</Text>
+              <Text className="py-4 text-center text-xs text-muted-foreground">{items.length} projects</Text>
             ) : undefined
           }
         />

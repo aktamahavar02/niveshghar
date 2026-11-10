@@ -6,7 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
 import { ProjectRow } from "@/components/project-row";
-import { Badge, Button, Card, Loading, Message, Row, Stat } from "@/components/ui";
+import { Badge, Button, Card, Loading, Message, Row, Stat } from "@/components/blocks";
 import { gujreraFileUrl, formatAsOf } from "@niveshghar/api/rera/format";
 import { trpc } from "@/utils/trpc";
 
@@ -37,16 +37,16 @@ function Profile({ d }: { d: DeveloperProfile }) {
   const dec = d.declared;
   return (
     <ScrollView
-      className="flex-1 bg-neutral-50 dark:bg-neutral-950"
+      className="flex-1 bg-background"
       contentContainerClassName="gap-4 pb-10"
       contentInsetAdjustmentBehavior="automatic"
     >
       <View className="gap-1 px-4 pt-4">
-        <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-100">{d.name}</Text>
-        <Text className="text-sm text-neutral-600 dark:text-neutral-400">
+        <Text className="text-2xl font-bold text-foreground">{d.name}</Text>
+        <Text className="text-sm text-muted-foreground">
           {[d.type, d.district].filter(Boolean).join(" · ") || "—"}
         </Text>
-        {d.address && <Text className="text-sm text-neutral-600 dark:text-neutral-400">{d.address}</Text>}
+        {d.address && <Text className="text-sm text-muted-foreground">{d.address}</Text>}
       </View>
 
       <View className="gap-4 px-4">
@@ -64,7 +64,7 @@ function Profile({ d }: { d: DeveloperProfile }) {
                 <Text className="text-sm text-blue-600">{dec.website}</Text>
               </Pressable>
             )}
-            <Text className="text-xs text-neutral-500">Not verified by GujRERA.</Text>
+            <Text className="text-xs text-muted-foreground">Not verified by GujRERA.</Text>
           </Card>
         )}
 
@@ -76,7 +76,7 @@ function Profile({ d }: { d: DeveloperProfile }) {
       </View>
 
       <View>
-        <Text className="px-4 pb-2 text-base font-semibold text-neutral-900 dark:text-neutral-100">
+        <Text className="px-4 pb-2 text-base font-semibold text-foreground">
           {`RERA projects (${d.projects.length})`}
         </Text>
         {d.projects.map((p) => (
@@ -86,7 +86,7 @@ function Profile({ d }: { d: DeveloperProfile }) {
 
       {d.previousProjects.length > 0 && (
         <View className="gap-2 px-4">
-          <Text className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
+          <Text className="text-base font-semibold text-foreground">
             {`Earlier projects, as declared (${d.previousProjects.length})`}
           </Text>
           {d.previousProjects.map((p, i) => (
@@ -124,11 +124,11 @@ function TrackRecord({ r }: { r: DeveloperRecord }) {
 
 function PreviousRow({ p }: { p: PreviousProject }) {
   const body = (
-    <View className="gap-1 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
-      <Text className={p.projectId ? "font-medium text-blue-600" : "font-medium text-neutral-900 dark:text-neutral-100"}>
+    <View className="gap-1 rounded-xl border border-border bg-card p-3">
+      <Text className={p.projectId ? "font-medium text-blue-600" : "font-medium text-foreground"}>
         {p.name}
       </Text>
-      <Text className="text-xs text-neutral-500">
+      <Text className="text-xs text-muted-foreground">
         {[p.status, p.district, p.monthsDelayed ? `${p.monthsDelayed} months delayed` : null].filter(Boolean).join(" · ") || "—"}
       </Text>
       <View className="flex-row flex-wrap gap-1.5">

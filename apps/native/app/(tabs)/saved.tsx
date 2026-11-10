@@ -4,7 +4,7 @@ import { FlatList, View } from "react-native";
 
 import { ProjectRow } from "@/components/project-row";
 import { TabHeader } from "@/components/tab-header";
-import { Button, Loading, Message } from "@/components/ui";
+import { Button, Loading, Message } from "@/components/blocks";
 import { authClient } from "@/lib/auth-client";
 import { trpc } from "@/utils/trpc";
 
@@ -14,7 +14,7 @@ export default function SavedTab() {
   const saved = useQuery({ ...trpc.rera.saved.queryOptions(), enabled: !!session });
 
   return (
-    <View className="flex-1 bg-white dark:bg-neutral-950">
+    <View className="flex-1 bg-background">
       <TabHeader title="Saved" />
       {sessionPending ? (
         <Loading />

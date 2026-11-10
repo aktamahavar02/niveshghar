@@ -58,7 +58,7 @@ export function SaveButton({ projectId }: { projectId: number }) {
       accessibilityRole="button"
       accessibilityLabel={saved ? "Remove from saved" : "Save project"}
       accessibilityState={{ selected: saved }}
-      className="size-11 items-center justify-center rounded-full active:bg-neutral-100 dark:active:bg-neutral-800"
+      className="size-11 items-center justify-center rounded-full active:bg-accent"
     >
       <Ionicons
         name={saved ? "bookmark" : "bookmark-outline"}
