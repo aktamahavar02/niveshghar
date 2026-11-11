@@ -26,6 +26,7 @@ import Link from "next/link";
 
 import { MAX_COMPARED } from "@/components/properties/constants";
 
+import GlyphField from "./glyph-field";
 import TopBar from "./top-bar";
 
 /** Counted from the database on this date. Re-count before changing. */
@@ -270,6 +271,9 @@ export default function Landing() {
     <div className="h-full overflow-y-auto">
       <TopBar />
 
+      <div className="relative isolate overflow-hidden">
+        {/* Fades out under the headline and towards the bottom, so the text stays easy to read. */}
+        <GlyphField className="absolute inset-0 -z-10 [mask-image:radial-gradient(ellipse_80%_90%_at_70%_40%,black_30%,transparent_85%)]" />
       <section className={cn(WRAP, "grid items-start gap-12 pt-14 pb-20 md:pt-24 md:pb-28 lg:grid-cols-[7fr_5fr] lg:gap-16")}>
         <div className="flex flex-col gap-10">
           <div className="flex flex-col gap-5">
@@ -305,6 +309,7 @@ export default function Landing() {
         </div>
         <AdVersusRecord />
       </section>
+      </div>
 
       <section aria-label="What is on record" className="border-t bg-muted/40">
         <dl className={cn(WRAP, "grid grid-cols-3 gap-4 py-12 sm:gap-8 md:py-16")}>
