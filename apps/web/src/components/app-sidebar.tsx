@@ -36,7 +36,7 @@ export const MORE_NAV = [{ href: "/developers", label: "Developers", icon: Build
 export const isNavActive = (href: string, pathname: string) =>
   href === "/search" ? pathname.startsWith("/search") || pathname.startsWith("/projects") : pathname.startsWith(href);
 
-/** The landing page has its own navigation and fills the screen, so the app's sidebar and tab bar stay off it. */
+/** The landing page has its own top bar, so the app's sidebar and tab bar stay off it. */
 export const isLanding = (pathname: string) => pathname === "/";
 
 /** From the README roadmap. Shown disabled until they exist. */
@@ -95,7 +95,7 @@ export default function AppSidebar() {
         </Button>
       </div>
 
-      <nav className="flex min-h-0 flex-1 flex-col gap-1">
+      <nav aria-label="App" className="flex min-h-0 flex-1 flex-col gap-1">
         {[...NAV, ...MORE_NAV].map(({ href, label, icon: Icon }) => {
           const active = isNavActive(href, pathname);
           return (

@@ -18,3 +18,23 @@
     touch-action: manipulation;
   }
 }
+
+/*
+ * Progress bars marked `.fill-on-view` fill as they scroll into view. Full by default: browsers without
+ * scroll-driven animations, and visitors who prefer less motion, see the finished bar.
+ */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .fill-on-view [data-slot="progress-indicator"] {
+      transform-origin: left;
+      animation: fill-on-view linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 45%;
+    }
+  }
+}
+@keyframes fill-on-view {
+  from {
+    transform: scaleX(0);
+  }
+}

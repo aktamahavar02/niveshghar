@@ -42,9 +42,17 @@ export default function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <Providers>
+          <a
+            href="#content"
+            className="sr-only z-50 bg-background p-3 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:ring-2 focus:ring-ring"
+          >
+            Skip to content
+          </a>
           <div className="flex h-svh flex-col md:flex-row">
             <AppSidebar />
-            <main className="min-h-0 min-w-0 flex-1 overflow-auto">{children}</main>
+            <main id="content" className="min-h-0 min-w-0 flex-1 overflow-auto">
+              {children}
+            </main>
             <MobileNav />
           </div>
         </Providers>

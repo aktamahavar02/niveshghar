@@ -7,8 +7,8 @@ import { cn } from "@niveshghar/ui/lib/utils";
 import { CircleAlertIcon, CircleCheckIcon, CircleHelpIcon, LockIcon, TriangleAlertIcon } from "lucide-react";
 
 const LOOK: Record<HealthState, { icon: typeof CircleCheckIcon; tone: string; word: string }> = {
-  ok: { icon: CircleCheckIcon, tone: "text-primary", word: "Good" },
-  warn: { icon: TriangleAlertIcon, tone: "text-foreground", word: "Check" },
+  ok: { icon: CircleCheckIcon, tone: "text-success", word: "Good" },
+  warn: { icon: TriangleAlertIcon, tone: "text-warning", word: "Look closer" },
   bad: { icon: CircleAlertIcon, tone: "text-destructive", word: "Problem" },
   unknown: { icon: CircleHelpIcon, tone: "text-muted-foreground", word: "Not known" },
   locked: { icon: LockIcon, tone: "text-muted-foreground", word: "Login needed" },
@@ -20,7 +20,7 @@ function summaryLine(checks: HealthCheck[]): string {
   const s = healthSummary(checks);
   const parts = [
     s.bad > 0 && `${s.bad} problem${s.bad === 1 ? "" : "s"}`,
-    s.warn > 0 && `${s.warn} to check`,
+    s.warn > 0 && `${s.warn} to look closer at`,
     s.ok > 0 && `${s.ok} good`,
     s.unknown + s.locked > 0 && `${s.unknown + s.locked} not known`,
   ].filter(Boolean);
