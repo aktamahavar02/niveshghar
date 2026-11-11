@@ -1,7 +1,7 @@
 import CompareProjects from "@/components/properties/compare-projects";
 import { MAX_COMPARED } from "@/components/properties/constants";
 
-export const metadata = { title: "Compare · niveshghar" };
+export const metadata = { title: "Compare projects", robots: { index: false, follow: true } };
 
 /** Project ids from the URL, so a comparison can be shared. Anything malformed is ignored. */
 function parseIds(raw: string | string[] | undefined): number[] {

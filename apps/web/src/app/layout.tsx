@@ -5,6 +5,7 @@ import "../index.css";
 import AppSidebar from "@/components/app-sidebar";
 import MobileNav from "@/components/mobile-nav";
 import Providers from "@/components/providers";
+import { INDEXABLE, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -17,8 +18,35 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "niveshghar",
-  description: "niveshghar",
+  metadataBase: new URL(SITE_URL),
+  title: { default: `${SITE_NAME}: Gujarat RERA project checks`, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "Gujarat RERA",
+    "GujRERA",
+    "RERA project check",
+    "RERA registration number",
+    "Ahmedabad property",
+    "Surat property",
+    "Vadodara property",
+    "builder track record",
+    "flat booking",
+    "new projects Gujarat",
+  ],
+  category: "real estate",
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "en_IN",
+    title: `${SITE_NAME}: Gujarat RERA project checks`,
+    description: SITE_DESCRIPTION,
+    url: "/",
+  },
+  twitter: { card: "summary_large_image", title: `${SITE_NAME}: Gujarat RERA project checks`, description: SITE_DESCRIPTION },
+  robots: INDEXABLE ? { index: true, follow: true } : { index: false, follow: false },
+  // Long numbers such as RERA ids are not phone numbers.
+  formatDetection: { telephone: false },
 };
 
 /** `cover` lets the bottom tab bar reach the screen edge and pad itself clear of the home indicator. */
@@ -36,7 +64,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en-IN" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

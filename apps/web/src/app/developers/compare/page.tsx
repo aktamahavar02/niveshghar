@@ -1,7 +1,7 @@
 import DeveloperCompare from "@/components/developers/developer-compare";
 import { MAX_COMPARED_DEVELOPERS } from "@/components/developers/constants";
 
-export const metadata = { title: "Compare developers · NiveshGhar" };
+export const metadata = { title: "Compare builders", robots: { index: false, follow: true } };
 
 /** Developer ids from the URL, so a comparison can be shared. Anything malformed is ignored. */
 function parseIds(raw: string | string[] | undefined): number[] {

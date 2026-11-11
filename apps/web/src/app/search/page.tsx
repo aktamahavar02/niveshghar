@@ -1,6 +1,6 @@
 import HomeListLoader from "@/components/properties/home-list-loader";
 
-export const metadata = { title: "Find a property · niveshghar" };
+export const metadata = { title: "Search Gujarat RERA projects", alternates: { canonical: "/search" } };
 
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { q } = await searchParams;
