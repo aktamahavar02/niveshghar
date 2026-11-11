@@ -196,7 +196,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
                 {signedIn && choices.length > 0 && " Or use Add saved project above."}
               </EmptyDescription>
             </EmptyHeader>
-            <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/" />}>
+            <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/search" />}>
               Find projects
             </Button>
           </Empty>

@@ -1,9 +1,4 @@
 "use client";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@niveshghar/ui/components/alert";
 import { Badge } from "@niveshghar/ui/components/badge";
 import { Button } from "@niveshghar/ui/components/button";
 import {
@@ -52,7 +47,6 @@ import {
   MapPinIcon,
   NavigationIcon,
   Loader2Icon,
-  TriangleAlertIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -93,6 +87,7 @@ import TrackRecordCard from "@/components/developers/track-record-card";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
 import CompareButton from "./compare-button";
+import HealthCard from "./health-card";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
 import { useAreaUnit } from "./use-area-unit";
@@ -551,49 +546,6 @@ function KeyFacts({ basic }: { basic: ProjectBasic }) {
 }
 
 /** Only what a buyer should not miss. Nothing renders when all is well. */
-function Warnings({
-  basic,
-  detail,
-}: {
-  basic: ProjectBasic;
-  detail: ProjectDetail | null | undefined;
-}) {
-  const items: { title: string; text: string }[] = [];
-  const overdue =
-    detail?.quarters.filter((q) => q.status === "overdue").length ?? 0;
-  if (overdue > 0) {
-    items.push({
-      title: `${overdue} quarterly filing${overdue > 1 ? "s" : ""} overdue`,
-      text: "The promoter has not filed these updates with RERA. See Progress & RERA.",
-    });
-  }
-  if (basic.possession?.extended) {
-    items.push({
-      title: "Deadline extended",
-      text: `The RERA completion deadline was extended to ${fmtDate(basic.possession.date)}.`,
-    });
-  }
-  const asOf = basic.inventory?.asOf;
-  if (asOf && monthsSince(asOf) >= OVERDUE_AFTER_MONTHS) {
-    items.push({
-      title: "Old data",
-      text: `The last RERA update was on ${formatAsOf(asOf)}, so booking figures may be out of date.`,
-    });
-  }
-  if (items.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-2 lg:col-span-2">
-      {items.map((w) => (
-        <Alert key={w.title} variant="destructive">
-          <TriangleAlertIcon />
-          <AlertTitle>{w.title}</AlertTitle>
-          <AlertDescription>{w.text}</AlertDescription>
-        </Alert>
-      ))}
-    </div>
-  );
-}
-
 function RegistrationCard({ basic }: { basic: ProjectBasic }) {
   return (
     <Card>
@@ -650,6 +602,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
     return () => clearTimeout(timer);
   }, [refreshing]);
   const locked = auth === "signed-out";
+  const [tab, setTab] = useState<string>("summary");
   const loc = hasLocation(p) && !basic.badCoordinates ? p : null;
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
@@ -659,7 +612,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         className="self-start max-md:h-10"
         // Opened directly (a shared link) there is nothing to go back to.
         onClick={() =>
-          window.history.length > 1 ? router.back() : router.push("/")
+          window.history.length > 1 ? router.back() : router.push("/search")
         }
       >
         <ArrowLeftIcon data-icon="inline-start" />
@@ -725,7 +678,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         </p>
       )}
 
-      <Tabs defaultValue="summary" className="gap-0">
+      <Tabs value={tab} onValueChange={setTab} className="gap-0">
         <TabsList className="w-full sm:w-fit max-md:group-data-horizontal/tabs:h-12">
           <TabsTrigger value="summary">Summary</TabsTrigger>
           <TabsTrigger value="progress">
@@ -743,7 +696,13 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             loc={loc}
           />
           <KeyFacts basic={basic} />
-          <Warnings basic={basic} detail={detail} />
+          <HealthCard
+            className="lg:col-span-2"
+            basic={basic}
+            detail={detail}
+            locked={locked}
+            onOpenTab={setTab}
+          />
           <UnitsCard inv={basic.inventory ?? undefined} />
           {basic.promoterId && <TrackRecordCard promoterId={basic.promoterId} />}
           {locked ? <LoginPrompt /> : <SummaryExtras d={detail} />}
@@ -843,7 +802,7 @@ export default function ProjectDetails({ id }: { id: number }) {
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button nativeButton={false} render={<Link href="/" />}>
+          <Button nativeButton={false} render={<Link href="/search" />}>
             Back to search
           </Button>
         </EmptyContent>

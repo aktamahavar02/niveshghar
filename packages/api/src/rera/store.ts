@@ -2,6 +2,7 @@ import { db } from "@niveshghar/db";
 import * as t from "@niveshghar/db/schema/rera";
 import { and, asc, desc, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
 
+import { BEHIND_BAD } from "./health";
 import type { DetailData } from "./detail-fetch";
 import type { NearbyData } from "./nearby";
 import type {
@@ -406,6 +407,19 @@ const LATEST_INVENTORY = sql`
     limit 1
   ) i on true`;
 
+/** The RERA deadline as ISO text, the same choice `readBasic` makes. Text, so a malformed date cannot fail a query. */
+const PERIOD_END = sql`substring(p.registration_period from '([0-9]{2}/[0-9]{2}/[0-9]{4})[[:space:]]*$')`;
+const DEADLINE = sql`coalesce(p.extended_end_date::text, p.end_date::text,
+  substring(${PERIOD_END} from 7 for 4) || '-' || substring(${PERIOD_END} from 4 for 2) || '-' || substring(${PERIOD_END} from 1 for 2))`;
+/**
+ * How many public health checks call a problem, for where `p` and `i` (LATEST_INVENTORY) are in the query.
+ * Must agree with the "bad" rules for pace and deadline in `health.ts`, the only public checks that can be "bad".
+ */
+const PROBLEMS = sql`(
+  (case when p.progress_overall_pct < 100
+         and round(p.time_elapsed_pct - p.progress_overall_pct) >= ${sql.raw(String(BEHIND_BAD))} then 1 else 0 end)
+  + (case when ${DEADLINE} <= current_date::text and p.progress_overall_pct < 100 then 1 else 0 end))`;
+
 /** The sidebar's filters, for use where `p` and `i` (LATEST_INVENTORY) are in the query. */
 function filterWhere(c: ProjectCriteria): SQL {
   const parts: SQL[] = [sql`true`];
@@ -429,6 +443,7 @@ function filterWhere(c: ProjectCriteria): SQL {
     );
   if (c.hideFullyBooked) parts.push(sql`not coalesce(${FULLY_BOOKED}, false)`);
   if (c.recentOnly) parts.push(sql`coalesce(${IS_RECENT}, false)`);
+  if (c.hideProblems) parts.push(sql`${PROBLEMS} = 0`);
   return sql.join(parts, sql` and `);
 }
 
@@ -635,7 +650,7 @@ export async function projectRows(
   const res = await db.execute(sql`
     select p.id, p.name, p.promoter_name, p.project_type, p.address, p.lat, p.lng, p.bad_coordinates,
            p.area_low_m2, p.area_high_m2, p.cost_low, p.cost_high,
-           i.total, i.booked, i.unbooked, i.as_of
+           i.total, i.booked, i.unbooked, i.as_of, ${PROBLEMS} as problems
     from project p
     ${join}
     left join lateral (
@@ -667,6 +682,7 @@ export async function projectRows(
         number | null,
         number | null,
       ],
+      problems: Number(r.problems),
     } satisfies MapProject,
     inventory:
       r.total == null

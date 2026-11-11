@@ -45,6 +45,8 @@ const searchInput = z.object({
     possessionByYear: z.number().int().min(2000).max(2100).nullable(),
     hideFullyBooked: z.boolean(),
     recentOnly: z.boolean(),
+    // Optional: phone apps already installed do not send it.
+    hideProblems: z.boolean().optional(),
   }),
 });
 

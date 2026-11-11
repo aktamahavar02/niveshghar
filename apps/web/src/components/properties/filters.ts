@@ -15,6 +15,8 @@ export const filterState = z.object({
   possessionBy: z.number().int().nullable(),
   hideFullyBooked: z.boolean(),
   recentOnly: z.boolean(),
+  // Defaulted so filters remembered before this existed still load.
+  hideProblems: z.boolean().default(false),
 });
 export type FilterState = z.infer<typeof filterState>;
 
@@ -28,6 +30,7 @@ export const EMPTY_FILTERS: FilterState = {
   possessionBy: null,
   hideFullyBooked: false,
   recentOnly: false,
+  hideProblems: false,
 };
 
 export { BUDGET_STEPS, possessionYears, SIZE_STEPS } from "@niveshghar/api/rera/format";
@@ -43,6 +46,7 @@ export function activeFilterCount(f: FilterState, unit: AreaUnit): number {
     f.possessionBy != null,
     f.hideFullyBooked,
     f.recentOnly,
+    f.hideProblems,
   ].filter(Boolean).length;
 }
 
@@ -58,5 +62,6 @@ export function toCriteria(f: FilterState, unit: AreaUnit): ProjectCriteria {
     possessionByYear: f.possessionBy,
     hideFullyBooked: f.hideFullyBooked,
     recentOnly: f.recentOnly,
+    hideProblems: f.hideProblems,
   };
 }

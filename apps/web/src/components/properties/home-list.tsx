@@ -93,14 +93,14 @@ export default function HomeList({ q }: { q: string }) {
             initial={q}
             onClear={() => {
               setDraft("");
-              router.push("/");
+              router.push("/search");
             }}
             onPlace={(place) => {
               setPendingPlace(place);
               router.push("/map");
             }}
             onProject={(project) => router.push(`/projects/${project.id}`)}
-            onSubmit={(next) => router.push(`/?q=${encodeURIComponent(next)}`)}
+            onSubmit={(next) => router.push(`/search?q=${encodeURIComponent(next)}`)}
           />
           <Button
             variant="outline"
@@ -118,7 +118,7 @@ export default function HomeList({ q }: { q: string }) {
           className="flex flex-wrap gap-2 max-md:hidden"
           onSubmit={(e) => {
             e.preventDefault();
-            router.push(typed ? `/?q=${encodeURIComponent(typed)}` : "/");
+            router.push(typed ? `/search?q=${encodeURIComponent(typed)}` : "/search");
           }}
         >
           <InputGroup className="h-10 min-w-56 flex-1 max-md:basis-full">
@@ -139,7 +139,7 @@ export default function HomeList({ q }: { q: string }) {
                   aria-label="Clear search"
                   onClick={() => {
                     setDraft("");
-                    if (q) router.push("/");
+                    if (q) router.push("/search");
                   }}
                 >
                   <XIcon />
@@ -159,7 +159,7 @@ export default function HomeList({ q }: { q: string }) {
 
         <div className="flex flex-wrap gap-1.5 max-md:hidden">
           {AREA_SHORTCUTS.map((s) => (
-            <Button key={s} variant="outline" size="xs" nativeButton={false} render={<Link href={`/?q=${encodeURIComponent(s)}`} />}>
+            <Button key={s} variant="outline" size="xs" nativeButton={false} render={<Link href={`/search?q=${encodeURIComponent(s)}`} />}>
               {s}
             </Button>
           ))}

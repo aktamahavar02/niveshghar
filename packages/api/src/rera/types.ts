@@ -44,6 +44,11 @@ export type MapProject = {
   lng: number | null;
   areaRange: [number | null, number | null];
   costRange: [number | null, number | null];
+  /**
+   * How many of the public health checks (construction pace, completion deadline) found a problem. Set on
+   * lists only. The project page works out every check itself.
+   */
+  problems?: number;
 };
 
 export const KNOWN_TYPES = [
@@ -80,6 +85,8 @@ export type ProjectCriteria = {
   possessionByYear: number | null;
   hideFullyBooked: boolean;
   recentOnly: boolean;
+  /** Leave out projects where a public health check found a problem. */
+  hideProblems?: boolean;
 };
 
 export type SearchInput = {

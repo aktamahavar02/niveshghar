@@ -180,6 +180,10 @@ export default function PropertyFilters({
           <Checkbox checked={filters.recentOnly} onCheckedChange={(on) => set({ recentOnly: on === true })} />
           Updated on RERA in 2025 or later
         </Label>
+        <Label className="flex items-center gap-2 text-sm font-normal max-md:min-h-10">
+          <Checkbox checked={filters.hideProblems} onCheckedChange={(on) => set({ hideProblems: on === true })} />
+          Hide projects with problems
+        </Label>
       </fieldset>
 
       {active > 0 && (

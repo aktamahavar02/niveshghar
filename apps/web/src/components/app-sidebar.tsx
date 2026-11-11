@@ -9,9 +9,9 @@ import {
   ChevronsLeftIcon,
   ChevronsRightIcon,
   GitCompareIcon,
-  HomeIcon,
   MapIcon,
   ScaleIcon,
+  SearchIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -24,7 +24,7 @@ import UserMenu from "./user-menu";
 const STORAGE_KEY = "niveshghar:app-sidebar-collapsed";
 
 export const NAV = [
-  { href: "/", label: "Home", icon: HomeIcon },
+  { href: "/search", label: "Search", icon: SearchIcon },
   { href: "/map", label: "Map", icon: MapIcon },
   { href: "/saved", label: "Saved", icon: BookmarkIcon },
   { href: "/compare", label: "Compare", icon: GitCompareIcon },
@@ -34,7 +34,10 @@ export const NAV = [
 export const MORE_NAV = [{ href: "/developers", label: "Developers", icon: Building2Icon }] as const;
 
 export const isNavActive = (href: string, pathname: string) =>
-  href === "/" ? pathname === "/" || pathname.startsWith("/projects") : pathname.startsWith(href);
+  href === "/search" ? pathname.startsWith("/search") || pathname.startsWith("/projects") : pathname.startsWith(href);
+
+/** The landing page has its own navigation and fills the screen, so the app's sidebar and tab bar stay off it. */
+export const isLanding = (pathname: string) => pathname === "/";
 
 /** From the README roadmap. Shown disabled until they exist. */
 const COMING_SOON = [
@@ -62,6 +65,8 @@ export default function AppSidebar() {
   };
 
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+
+  if (isLanding(pathname)) return null;
 
   return (
     <aside

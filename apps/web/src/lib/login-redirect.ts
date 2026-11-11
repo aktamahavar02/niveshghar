@@ -9,5 +9,5 @@ export const loginHref = (next: string) => `/login?next=${encodeURIComponent(nex
  */
 export function afterLogin(): Route {
   const next = new URLSearchParams(window.location.search).get("next");
-  return (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/") as Route;
+  return (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/search") as Route;
 }

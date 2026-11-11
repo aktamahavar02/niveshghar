@@ -11,7 +11,7 @@ Features for people looking for a property, in build order.
 | 3 | Compare projects | Show up to 3 saved projects side by side: price, ₹/sq ft, possession, construction, booked, filings | None | In progress | | 2026-11-06 | | |
 | 4 | Bulk detail fetch | Run `pnpm fetch:gujrera:detail` for active projects, after checking GujRERA's terms and rate limits | None | Not started | | | | |
 | 5 | Builder track record | One page per promoter: all projects, how many ran late, extended or overdue on filings | 4 | Not started | | | | |
-| 6 | Project health checks | Plain checks with source links: filings up to date, on schedule, deadline not extended, data fresh | 4 | Not started | | | | |
+| 6 | Project health checks | Plain checks with source links: filings up to date, on schedule, deadline not extended, data fresh | 4 | In progress | | 2026-11-10 | | |
 | 7 | Alerts on saved projects | Email on a new filing, an extended deadline or near sell-out | Repeat data fetches, email sending | Not started | | | | |
 | 8 | Area price comparison | "₹5,200/sq ft, about 12% above nearby projects", labelled as an estimate | 1 | Not started | | | | |
 | 9 | True cost and EMI calculator | Add stamp duty, registration and loan EMI to the price | Confirmed Gujarat rates | Not started | | | | |

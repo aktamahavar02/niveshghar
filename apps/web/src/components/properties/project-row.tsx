@@ -73,6 +73,10 @@ export default function ProjectRow({
               ₹{pricePerArea(p, unit)!.toLocaleString("en-IN")}/{AREA_UNIT_INFO[unit].short}
             </Badge>
           )}
+          {/* Past the RERA deadline unfinished, or far behind on construction. */}
+          {!!p.problems && (
+            <Badge variant="destructive">{p.problems === 1 ? "1 problem" : `${p.problems} problems`}</Badge>
+          )}
           <span className="truncate text-xs text-muted-foreground max-md:basis-full">{p.promoter ?? "—"}</span>
         </span>
       </Link>
