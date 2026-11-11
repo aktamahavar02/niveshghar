@@ -14,6 +14,12 @@ const RIPPLES = 10;
 
 /** Strokes for a line running across, down, up-right and down-right (canvas y grows downwards). */
 const STROKES = ["-", "|", "/", "\\"] as const;
+/** For the brightest crests: Gujarati ઘ (ghar, home) most often, then ₹, ૱ (rupee) and ન (nivesh). */
+const CRESTS = ["ઘ", "ઘ", "ઘ", "ઘ", "₹", "૱", "ન"] as const;
+
+/** A fixed pseudo-random number for a cell, so a cell keeps its glyph instead of flickering every frame. */
+const hash = (x: number, y: number, k = 0) => (((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) >>> 0) % 997;
+
 /** Opacity per strength level: kept low so the field glows rather than shines. */
 const ALPHA = [0, 0.07, 0.13, 0.19, 0.3] as const;
 /** Cells are taller than wide; distances are measured in cell widths so rings come out round. */
@@ -35,7 +41,8 @@ const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
 /**
  * Ripples that appear at random spots, spread out as a few short rings and fade, over a faint field of drifting
- * wave lines. Each stroke points along the line under it, and ₹ fills the ring crests. Drawn on one canvas in the
+ * wave lines. Each stroke points along the line under it; the ring crests are mostly ઘ (ghar), with some ₹,
+ * ૱ and ન. Drawn on one canvas in the
  * theme's foreground colour, so it turns from day to night with the theme. It stops drawing when off screen or
  * in a hidden tab, and stays still for visitors who prefer less motion.
  */
@@ -63,7 +70,7 @@ export default function GlyphField({ className }: { className?: string }) {
       y: rand(0, rows),
       // At start they are spread through their lives, so the field is busy from the first frame.
       born: first ? now - rand(0, 4000) : now + rand(0, 1200),
-      life: rand(2000, 4000),
+      life: rand(2600, 5000),
       reach: rand(6, 16),
       tight: rand(1.4, 2.4),
     });
@@ -111,7 +118,7 @@ export default function GlyphField({ className }: { className?: string }) {
           const a = x * 0.2 + t * 1.3;
           const b = y * 0.3 - t * 0.9;
           const c = (x + y) * 0.13 - t * 0.6;
-          let v = ((Math.sin(a) * Math.cos(b) + Math.sin(c) * 0.8 + 1.8) / 3.6) * 0.55;
+          let v = ((Math.sin(a) * Math.cos(b) + Math.sin(c) * 0.8 + 1.8) / 3.6) * 0.78;
           let gx = 0.2 * Math.cos(a) * Math.cos(b) + 0.104 * Math.cos(c);
           let gy = -0.3 * Math.sin(a) * Math.sin(b) + 0.104 * Math.cos(c);
 
@@ -142,8 +149,11 @@ export default function GlyphField({ className }: { className?: string }) {
           const level = Math.min(4, Math.floor(v * 5.2) - 1);
           if (level < 1) continue;
           let glyph = "·";
-          if (level >= 3) glyph = "₹";
-          else if (level === 2) {
+          if (level === 4) glyph = CRESTS[hash(x, y) % CRESTS.length]!;
+          // The band below the crests: half ઘ, a quarter ₹, and a quarter left as lines (below).
+          else if (level === 3 && hash(x, y, 1) % 4 < 2) glyph = "ઘ";
+          else if (level === 3 && hash(x, y, 1) % 4 === 2) glyph = "₹";
+          else if (level >= 2) {
             // The line runs at right angles to the slope of the field here.
             const angle = Math.atan2(gx, -gy);
             const octant = Math.round(((angle + Math.PI) / Math.PI) * 4) % 4;
