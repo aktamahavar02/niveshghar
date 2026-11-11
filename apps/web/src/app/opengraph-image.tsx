@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 
+import { logoSvg } from "@/lib/logo-paths";
+
 export const alt = "NiveshGhar: check any Gujarat RERA project before you pay the booking amount";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -21,7 +23,11 @@ export default function OpengraphImage() {
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ fontSize: 34, fontWeight: 700 }}>NiveshGhar</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 18, fontSize: 38, fontWeight: 700 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`data:image/svg+xml;utf8,${encodeURIComponent(logoSvg("#fafafa"))}`} width={64} height={64} alt="" />
+          NiveshGhar
+        </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
           <div style={{ fontSize: 72, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2 }}>
             Check the project before you pay the booking amount.

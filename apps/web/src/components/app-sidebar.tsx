@@ -17,6 +17,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Logo } from "./logo";
 import { ModeToggle } from "./mode-toggle";
 import { useCompareList } from "./properties/compare-list";
 import UserMenu from "./user-menu";
@@ -79,8 +80,8 @@ export default function AppSidebar() {
     >
       <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between pl-2")}>
         {!collapsed && (
-          <Link href="/" className="truncate text-sm font-semibold">
-            NiveshGhar
+          <Link href="/" className="truncate text-sm" aria-label="NiveshGhar home">
+            <Logo className="[&_svg]:size-5" />
           </Link>
         )}
         <Button

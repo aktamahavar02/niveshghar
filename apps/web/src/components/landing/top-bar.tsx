@@ -5,6 +5,7 @@ import { cn } from "@niveshghar/ui/lib/utils";
 import type { Route } from "next";
 import Link from "next/link";
 
+import { Logo } from "@/components/logo";
 import { ModeToggle } from "@/components/mode-toggle";
 import UserMenu from "@/components/user-menu";
 
@@ -20,8 +21,8 @@ export default function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-1 px-5 md:px-10">
-        <Link href="/" className="mr-auto text-base font-semibold">
-          NiveshGhar
+        <Link href="/" className="mr-auto text-base" aria-label="NiveshGhar home">
+          <Logo />
         </Link>
         <nav aria-label="Main" className="flex items-center">
           {NAV.map((n) => (
