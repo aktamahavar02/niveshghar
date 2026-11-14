@@ -51,6 +51,16 @@ export function buyingCost({ price, commercial, womenOnly, ready }: CostInput): 
   return { stampDuty, registration, gst, gstRate, charges: stampDuty + registration + gst };
 }
 
+/**
+ * Split what the buyer pays the builder into the agreement ("white") value and a part paid in cash outside the
+ * agreement. Stamp duty, registration, GST and the bank loan all go by the agreement value; the cash part is paid
+ * from the buyer's own money. Paying it is not legal; the calculator shows it only so buyers see the real cash needed.
+ */
+export function splitDeal(total: number, cashShare: number) {
+  const cash = total * Math.min(1, Math.max(0, cashShare));
+  return { agreement: total - cash, cash };
+}
+
 /** The most a bank may lend against this price, as a share of it (RBI loan-to-value caps). */
 export function maxLoanShare(price: number): number {
   if (price <= 30_00_000) return 0.9;

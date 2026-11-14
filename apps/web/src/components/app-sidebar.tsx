@@ -6,6 +6,7 @@ import {
   BellIcon,
   BookmarkIcon,
   Building2Icon,
+  CalculatorIcon,
   ChevronsLeftIcon,
   ChevronsRightIcon,
   GitCompareIcon,
@@ -32,7 +33,10 @@ export const NAV = [
 ] as const;
 
 /** Sidebar only: the phone's tab bar has room for five, so these sit in its Account menu instead. */
-export const MORE_NAV = [{ href: "/developers", label: "Developers", icon: Building2Icon }] as const;
+export const MORE_NAV = [
+  { href: "/developers", label: "Developers", icon: Building2Icon },
+  { href: "/calculator", label: "Cost calculator", icon: CalculatorIcon },
+] as const;
 
 export const isNavActive = (href: string, pathname: string) =>
   href === "/search" ? pathname.startsWith("/search") || pathname.startsWith("/projects") : pathname.startsWith(href);

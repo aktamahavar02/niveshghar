@@ -60,6 +60,15 @@ type View = {
 /** Until the map reports its first view. */
 const START_ZOOM = 14;
 
+const SAVED_MAP_KEY = "niveshghar:saved-map";
+function readSavedMap() {
+  try {
+    return localStorage.getItem(SAVED_MAP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export default function PropertyExplorer({
   mode,
   q,
@@ -79,6 +88,19 @@ export default function PropertyExplorer({
   const [collapsed, setCollapsed] = useState(remembered.collapsed);
   // Phones show the list or the map, not both. Saved projects start on the list, the map on the map.
   const [mobileList, setMobileList] = useState(savedMode);
+  // Saved projects open as a plain list; the map beside it is opt-in and remembered on this device.
+  const [savedMap, setSavedMap] = useState(readSavedMap);
+  const listOnly = savedMode && !savedMap;
+  const toggleSavedMap = () => {
+    const next = !savedMap;
+    setSavedMap(next);
+    setMobileList(true);
+    try {
+      localStorage.setItem(SAVED_MAP_KEY, next ? "1" : "0");
+    } catch {
+      // Private windows can refuse storage; the choice then lasts until the page is reloaded.
+    }
+  };
   // Decides how many markers the server sends. It only needs reading once: a phone stays a phone.
   const [compact] = useState(
     () => window.matchMedia("(max-width: 767px)").matches,
@@ -277,7 +299,21 @@ export default function PropertyExplorer({
           savedMode ? 0 : Math.max(0, (data?.counts.total ?? 0) - matching)
         }
         selectedId={selectedId}
-        onSelect={select}
+        onSelect={listOnly ? undefined : select}
+        wide={listOnly}
+        action={
+          savedMode && signedIn ? (
+            <Button
+              variant="outline"
+              className="shrink-0 max-md:h-10"
+              aria-pressed={savedMap}
+              onClick={toggleSavedMap}
+            >
+              <MapIcon data-icon="inline-start" />
+              {savedMap ? "Hide map" : "Show map"}
+            </Button>
+          ) : undefined
+        }
         total={savedMode ? savedMarkers.length : (data?.counts.total ?? 0)}
         flaggedCount={
           savedMode
@@ -287,6 +323,7 @@ export default function PropertyExplorer({
         collapsed={collapsed}
         mobileList={mobileList}
       />
+      {!listOnly && (
       <div className="@container relative isolate min-w-0 flex-1">
         <PropertyMap
           properties={markers}
@@ -345,6 +382,7 @@ export default function PropertyExplorer({
           <PanelLeftIcon />
         </Button>
       </div>
+      )}
       {/* Below the map rather than over it, so the map's logo and terms stay visible as Google requires. */}
       {!savedMode && (
         <div className="flex h-14 shrink-0 items-center gap-1.5 border-t bg-background px-2 md:hidden">
@@ -408,7 +446,7 @@ export default function PropertyExplorer({
         </div>
       )}
       {/* The sheet covers this spot while a project is open, and has its own close button. */}
-      {savedMode && (mobileList || selectedId == null) && (
+      {savedMode && !listOnly && (mobileList || selectedId == null) && (
         <Button
           size="lg"
           className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2 shadow-lg active:not-aria-[haspopup]:-translate-x-1/2 md:hidden"

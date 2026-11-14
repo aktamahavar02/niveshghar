@@ -11,6 +11,7 @@ import {
 import { ScrollArea } from "@niveshghar/ui/components/scroll-area";
 import { Separator } from "@niveshghar/ui/components/separator";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
+import { cn } from "@niveshghar/ui/lib/utils";
 import { GitCompareIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 
 import { ScrollToTop } from "@/components/scroll-to-top";
@@ -65,7 +66,12 @@ type Props = {
   /** Matches the filters hide. */
   hiddenByFilters: number;
   selectedId: number | null;
-  onSelect: (p: Property) => void;
+  /** Opens the project in the map's preview. Without it, a click goes to the project's page. */
+  onSelect?: (p: Property) => void;
+  /** No map beside the list: it fills the page, with its content in a centred column. */
+  wide?: boolean;
+  /** Shown beside the sort menu, such as the Saved page's map switch. */
+  action?: React.ReactNode;
   total: number;
   flaggedCount: number;
   /** Empty for `saved`, where the box filters as you type. */
@@ -82,10 +88,20 @@ export default function PropertySidebar(props: Props) {
 
   return (
     <aside
-      className={`h-full w-96 max-w-[45%] shrink-0 flex-col border-r bg-background max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:z-10 max-md:h-auto max-md:w-full ${savedMode ? "max-md:bottom-0" : "max-md:bottom-14"} max-md:max-w-none max-md:border-r-0 ${props.collapsed ? "md:hidden" : "md:flex"} ${props.mobileList ? "max-md:flex" : "max-md:hidden"}`}
+      className={cn(
+        "h-full shrink-0 flex-col bg-background max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:z-10 max-md:h-auto max-md:w-full max-md:max-w-none",
+        savedMode ? "max-md:bottom-0" : "max-md:bottom-14",
+        props.wide
+          ? "flex w-full"
+          : cn(
+              "w-96 max-w-[45%] border-r max-md:border-r-0",
+              props.collapsed ? "md:hidden" : "md:flex",
+              props.mobileList ? "max-md:flex" : "max-md:hidden",
+            ),
+      )}
     >
         <>
-          <div className="flex flex-col gap-3 p-3">
+          <div className={cn("flex flex-col gap-3 p-3", props.wide && "mx-auto w-full max-w-3xl")}>
             {/* On phones the map has its own search bar below it. Saved projects filter here, as you type. */}
             <form
               className={savedMode ? undefined : "max-md:hidden"}
@@ -131,6 +147,7 @@ export default function PropertySidebar(props: Props) {
               <div className="min-w-0 flex-1">
                 <SortSelect value={props.sort} searching={searching} onChange={props.onSortChange} />
               </div>
+              {props.action}
             </div>
 
             {savedMode && total >= 2 && (
@@ -183,11 +200,11 @@ export default function PropertySidebar(props: Props) {
           <Separator />
           <ScrollArea className="min-h-0 flex-1">
             {props.needsLogin ? (
-              <div className="p-3">
+              <div className={cn("p-3", props.wide && "mx-auto w-full max-w-3xl")}>
                 <LoginPrompt title="Login to see your saved properties" description="Save properties from the map and find them here." />
               </div>
             ) : loading ? (
-              <div className="flex flex-col gap-2 p-3">
+              <div className={cn("flex flex-col gap-2 p-3", props.wide && "mx-auto w-full max-w-3xl")}>
                 {Array.from({ length: 8 }, (_, i) => (
                   <Skeleton key={i} className="h-14 w-full" />
                 ))}
@@ -220,7 +237,7 @@ export default function PropertySidebar(props: Props) {
                 </EmptyHeader>
               </Empty>
             ) : (
-              <ul className="flex flex-col max-md:pb-20">
+              <ul className={cn("flex flex-col max-md:pb-20", props.wide && "mx-auto w-full max-w-3xl md:border-x")}>
                 {results.map((p) => (
                   <ProjectRow
                     key={p.id}

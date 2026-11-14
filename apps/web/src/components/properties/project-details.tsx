@@ -86,7 +86,7 @@ import TrackRecordCard from "@/components/developers/track-record-card";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
 import CompareButton from "./compare-button";
-import CostCard from "./cost-card";
+import CostCard, { CostPreview } from "./cost-card";
 import HealthCard from "./health-card";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
@@ -685,6 +685,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             <span className="sm:hidden">Progress</span>
             <span className="max-sm:hidden">Progress & RERA</span>
           </TabsTrigger>
+          <TabsTrigger value="cost">Cost</TabsTrigger>
           <TabsTrigger value="promoters">Promoters</TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
         </TabsList>
@@ -703,7 +704,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             locked={locked}
             onOpenTab={setTab}
           />
-          <CostCard className="lg:col-span-2" basic={basic} />
+          <CostPreview className="lg:col-span-2" basic={basic} onOpen={() => setTab("cost")} />
           <UnitsCard inv={basic.inventory ?? undefined} />
           {basic.promoterId && <TrackRecordCard promoterId={basic.promoterId} />}
           {locked ? <LoginPrompt /> : <SummaryExtras d={detail} />}
@@ -716,6 +717,9 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         </TabsContent>
         <TabsContent value="progress" className={PANEL}>
           {locked ? <LoginPrompt className="lg:col-span-2" /> : <ProgressTab d={detail} p={p} />}
+        </TabsContent>
+        <TabsContent value="cost" className={PANEL}>
+          <CostCard className="lg:col-span-2" basic={basic} />
         </TabsContent>
         <TabsContent value="promoters" className={PANEL}>
           {locked ? <LoginPrompt className="lg:col-span-2" /> : <PromotersTab d={detail} />}

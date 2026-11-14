@@ -62,6 +62,25 @@ Other deeds people ask about:
 - EMI on a reducing balance: EMI = P × r × (1 + r)^n / ((1 + r)^n − 1), where P is the loan, r the monthly rate (annual % ÷ 1200) and n the number of months. Example: ₹13.6 lakh at 8.5% for 20 years is ₹11,802 a month, with ₹14.7 lakh paid as interest over the loan's life.
 - Over 20 years the interest can almost equal the price. That split (price, interest, government charges) is what the card's bar shows.
 
+## Cash outside the agreement ("on-money")
+
+Some builders ask for part of the price, commonly 20–50%, in cash that does not appear in the agreement or sale deed. The calculator has a "Part asked in cash" slider so buyers see the real money needed; it does not make the practice legal.
+
+How it changes the numbers:
+
+- Stamp duty, registration and GST are worked out on the agreement value only (but stamp duty never goes below the jantri value).
+- The bank lends only against the agreement value, so the loan shrinks and the whole cash part comes from savings, on top of the down payment.
+- Example: ₹17 lakh total with 30% in cash means ₹5.1 lakh cash, an ₹11.9 lakh agreement, stamp duty of ₹58,310 instead of ₹83,300, and a loan of ₹9.52 lakh instead of ₹13.6 lakh.
+
+The risks, all on the buyer:
+
+- The cash is not in the sale deed, so RERA or a court cannot order it refunded if the project stalls or is cancelled.
+- Income Tax Act section 269SS bars taking ₹20,000 or more in cash as an advance for a property; section 271D fines the receiver an amount equal to the cash. The buyer may have to explain the source of the cash (section 69 treats unexplained investment as income).
+- Section 56(2)(x): if the stamp duty (jantri) value is more than 10% above the agreement value, the difference is taxed as the buyer's income.
+- On resale, the lower recorded cost means a larger capital gain and more tax.
+
+Blog angle: "The cash part: what it saves you on stamp duty, and what it can cost you."
+
 ## Not in the calculator, but buyers pay
 
 - Parking, club membership and preferential location charges, often quoted outside the "basic" price.
