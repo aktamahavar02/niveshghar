@@ -40,7 +40,7 @@ export function inrCompact(n: number | null | undefined): string {
   if (n == null || n <= 0) return "—";
   if (n >= 1e7) return `₹${+(n / 1e7).toFixed(2)} Cr`;
   if (n >= 1e5) return `₹${+(n / 1e5).toFixed(1)} L`;
-  return `₹${n.toLocaleString("en-IN")}`;
+  return `₹${Math.round(n).toLocaleString("en-IN")}`;
 }
 
 /** Square metres are what GujRERA reports; every other unit is derived from them. */

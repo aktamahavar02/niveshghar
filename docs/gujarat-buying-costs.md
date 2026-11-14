@@ -60,6 +60,9 @@ Other deeds people ask about:
 - Loan-to-value cap set by the RBI: up to 90% of the price for homes up to ₹30 lakh, 80% from ₹30 to ₹75 lakh, 75% above ₹75 lakh. So the down payment is at least 10%, 20% or 25%.
 - Banks usually do not lend for stamp duty and registration, so those come out of the buyer's own savings with the down payment.
 - EMI on a reducing balance: EMI = P × r × (1 + r)^n / ((1 + r)^n − 1), where P is the loan, r the monthly rate (annual % ÷ 1200) and n the number of months. Example: ₹13.6 lakh at 8.5% for 20 years is ₹11,802 a month, with ₹14.7 lakh paid as interest over the loan's life.
+- Processing fee: banks charge about 0.5–1.5% of the loan, paid from the buyer's cash. The calculator defaults to 1%.
+- Planning from the cash you have: own cash first pays stamp duty, registration, GST and the processing fee (no bank lends for these), and the rest goes towards the price. The amount to borrow is (price + charges − cash) ÷ (1 − fee rate). The home loan covers at most the RBI share of the agreement value; anything above that is a separate top-up or personal loan, usually 1–4% dearer and shorter (personal loans run up to about 7 years).
+- A real case (November 2026): ₹35.51 lakh quoted, ₹25 lakh in the agreement and ₹10.51 lakh in cash. The buyer had ₹5 lakh, took a ₹22.5 lakh home loan (90% of ₹25 lakh) and an ₹8.3 lakh second loan, ₹30.8 lakh in all. The second loan was taken "for furniture" and used for the cash part. That breaks the loan's end-use terms as well as the cash rules, so the calculator shows the gap and its cost but never suggests a loan purpose to cover it.
 - Over 20 years the interest can almost equal the price. That split (price, interest, government charges) is what the card's bar shows.
 
 ## Cash outside the agreement ("on-money")

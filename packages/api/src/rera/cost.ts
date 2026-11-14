@@ -61,6 +61,58 @@ export function splitDeal(total: number, cashShare: number) {
   return { agreement: total - cash, cash };
 }
 
+export type FinanceInput = {
+  /** Everything paid to the builder, cash part included. */
+  price: number;
+  /** The part in the agreement; the home loan is capped against this. */
+  agreement: number;
+  /** Stamp duty, registration and GST. */
+  charges: number;
+  /** Loan processing fee as a share of the amount borrowed, such as 0.01. */
+  feeRate: number;
+} & (
+  /** The buyer sets the down payment (towards the agreement value) and pays any cash part on top. */
+  | { mode: "down"; downAmount: number }
+  /** The buyer says how much cash they have in all; the rest is borrowed. */
+  | { mode: "cash"; ownCash: number }
+);
+
+export type FinancePlan = {
+  /** Bank home loan, at most the RBI share of the agreement value. */
+  homeLoan: number;
+  /** Anything borrowed beyond that: a top-up or personal loan. */
+  otherLoan: number;
+  fee: number;
+  /** Cash the buyer puts in: charges, fee, and the rest towards the price. */
+  ownCash: number;
+  /** Own cash left after charges and fee, paid towards the price. Negative when the cash cannot cover them. */
+  towardsPrice: number;
+};
+
+/**
+ * Where the money comes from. Charges and the processing fee are always paid from the buyer's cash (banks do not
+ * lend for them); the home loan covers what it can of the agreement value; anything still missing is another loan.
+ * In "cash" mode the amount to borrow is solved so the buyer's cash exactly covers charges, the fee on that loan,
+ * and the rest of the price: borrowed = (price + charges − cash) / (1 − fee rate).
+ */
+export function financePlan(i: FinanceInput): FinancePlan {
+  const cap = i.agreement * maxLoanShare(i.agreement);
+  const borrowed =
+    i.mode === "down"
+      ? Math.max(0, i.agreement - Math.min(i.downAmount, i.agreement))
+      : Math.max(0, (i.price + i.charges - i.ownCash) / (1 - i.feeRate));
+  const homeLoan = Math.min(borrowed, cap);
+  const fee = borrowed * i.feeRate;
+  const towardsPrice = i.price - borrowed;
+  return {
+    homeLoan,
+    otherLoan: borrowed - homeLoan,
+    fee,
+    ownCash: i.mode === "down" ? towardsPrice + i.charges + fee : i.ownCash,
+    towardsPrice,
+  };
+}
+
 /** The most a bank may lend against this price, as a share of it (RBI loan-to-value caps). */
 export function maxLoanShare(price: number): number {
   if (price <= 30_00_000) return 0.9;
@@ -78,7 +130,36 @@ export function emi(principal: number, annualRatePct: number, years: number): nu
   return (principal * r * f) / (f - 1);
 }
 
-export type LoanSummary = { emi: number; months: number; interest: number; repaid: number };
+export type LoanYear = { year: number; emi: number; principal: number; interest: number; balance: number };
+
+/**
+ * A loan's year-by-year repayment: the monthly EMI that year (0 once repaid), how much of that year's payments went
+ * to principal and to interest, and the balance left at the end of the year.
+ */
+export function yearlySchedule(principal: number, annualRatePct: number, years: number): LoanYear[] {
+  const months = Math.round(years * 12);
+  if (principal <= 0 || months <= 0) return [];
+  const monthly = emi(principal, annualRatePct, years);
+  const r = annualRatePct / 1200;
+  let balance = principal;
+  const out: LoanYear[] = [];
+  for (let y = 1; y <= Math.ceil(months / 12); y++) {
+    let paidPrincipal = 0;
+    let paidInterest = 0;
+    for (let m = 0; m < 12 && (y - 1) * 12 + m < months; m++) {
+      const interest = balance * r;
+      // The last instalment clears whatever rounding left behind.
+      const towardsPrincipal = Math.min(balance, monthly - interest);
+      paidInterest += interest;
+      paidPrincipal += towardsPrincipal;
+      balance -= towardsPrincipal;
+    }
+    out.push({ year: y, emi: monthly, principal: paidPrincipal, interest: paidInterest, balance: Math.max(0, balance) });
+  }
+  return out;
+}
+
+export type LoanSummary ={ emi: number; months: number; interest: number; repaid: number };
 
 export function loanSummary(principal: number, annualRatePct: number, years: number): LoanSummary {
   const months = Math.round(years * 12);

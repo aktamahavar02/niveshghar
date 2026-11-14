@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { trpc } from "@/utils/trpc";
 
 import { colorFor, formatAsOf, inrCompact, monthsSince, OVERDUE_AFTER_MONTHS, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
+import { Photo } from "./photo";
 import { photoUrl } from "./photos";
 import CompareButton from "./compare-button";
 import SaveButton from "./save-button";
@@ -103,13 +104,15 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
             {close}
           </CardHeader>
           {q.data?.coverUid && !photoBroken && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={photoUrl(q.data.coverUid)}
-              alt={p.name}
-              className="aspect-video w-full object-cover max-md:aspect-[21/9]"
-              onError={() => setPhotoBroken(true)}
-            />
+            <div className="aspect-video w-full bg-muted max-md:aspect-[21/9]">
+              <Photo
+                key={q.data.coverUid}
+                src={photoUrl(q.data.coverUid)}
+                alt={p.name}
+                className="size-full object-cover"
+                onError={() => setPhotoBroken(true)}
+              />
+            </div>
           )}
           <CardContent>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">

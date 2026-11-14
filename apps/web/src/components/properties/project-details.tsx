@@ -81,6 +81,7 @@ import {
   useDetail,
 } from "./detail-tabs";
 import NearbyCard from "./nearby-card";
+import { Photo } from "./photo";
 import { photoUrl } from "./photos";
 import TrackRecordCard from "@/components/developers/track-record-card";
 import { ScrollToTop } from "@/components/scroll-to-top";
@@ -239,8 +240,8 @@ function Gallery({
             MEDIA_HEIGHT,
           )}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Photo
+            key={main}
             src={photoUrl(main)}
             alt={name}
             className="size-full object-cover"
@@ -276,8 +277,8 @@ function Gallery({
               if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(e.clientY - from.y)) step(dx < 0 ? 1 : -1);
             }}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Photo
+              key={main}
               src={photoUrl(main)}
               alt={`${name}, photo ${index + 1}`}
               className="size-full object-contain select-none"
@@ -323,8 +324,7 @@ function Gallery({
                 u === main && "ring-2 ring-primary",
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <Photo
                 src={photoUrl(u)}
                 alt=""
                 loading="lazy"

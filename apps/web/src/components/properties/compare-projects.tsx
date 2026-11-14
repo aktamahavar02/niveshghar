@@ -35,6 +35,7 @@ import {
 import { fmtDate, filingSummary, type ProjectDetail } from "./detail";
 import { setCompareList, useCompareList } from "./compare-list";
 import { useDetail } from "./detail-tabs";
+import { Photo } from "./photo";
 import { photoUrl } from "./photos";
 import type { ProjectBasic, Property } from "./types";
 import { useAreaUnit } from "./use-area-unit";
@@ -45,8 +46,9 @@ function Cover({ uid }: { uid: string | null | undefined }) {
   const [failed, setFailed] = useState(false);
   if (!uid || failed) return <div className="aspect-video w-full border bg-muted" />;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={photoUrl(uid)} alt="" className="aspect-video w-full border object-cover" onError={() => setFailed(true)} />
+    <div className="aspect-video w-full border bg-muted">
+      <Photo key={uid} src={photoUrl(uid)} alt="" className="size-full object-cover" onError={() => setFailed(true)} />
+    </div>
   );
 }
 
