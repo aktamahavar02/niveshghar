@@ -186,7 +186,7 @@ export default function PropertyMap({
     bounds: null,
   });
 
-  const layers = useMapLayers(view.zoom);
+  const layers = useMapLayers(view.zoom, view.bounds);
   const google = useMapProvider() === "google";
   // Around the selected project: its nearest school, temple, metro, and anything worth knowing.
   const nearby = useQuery({
@@ -216,7 +216,7 @@ export default function PropertyMap({
   });
   // Stations go first so projects draw over them.
   const markers: MapMarker[] = [
-    ...layers.stations,
+    ...layers.labels, ...layers.stations,
     ...places,
     ...(view.zoom < PIN_ZOOM ? visible.map((p) => toMarker(p, "dot")) : pins.map((p) => toMarker(p, "pin"))),
   ];

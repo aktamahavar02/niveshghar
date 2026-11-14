@@ -57,6 +57,9 @@
   color: #111827;
   font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif;
 }
+.leaflet-tooltip.map-area-label {
+  font-weight: 500;
+}
 .leaflet-tooltip.map-pin-label::before {
   display: none;
 }

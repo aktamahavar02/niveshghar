@@ -76,6 +76,19 @@ function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOpti
         title: feature.getProperty("title") as string,
         icon: { path: circle, scale: 6, fillColor: color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
       };
+    case "text":
+      return {
+        clickable: false,
+        zIndex: 0,
+        icon: { path: circle, scale: 0 },
+        label: {
+          text: feature.getProperty("label") as string,
+          className: "map-pin-label",
+          color: color,
+          fontSize: "11px",
+          fontWeight: "500",
+        },
+      };
     case "station":
       return {
         zIndex: 1,
@@ -344,7 +357,7 @@ export default function GoogleMap(props: MapCanvasProps) {
         // Stations and nearby places are clickable only so Google shows their name on hover; they are not projects.
         const isStation = (e: google.maps.Data.MouseEvent) => {
           const kind = e.feature.getProperty("kind");
-          return kind === "station" || kind === "poi";
+          return kind === "station" || kind === "poi" || kind === "text";
         };
         let first = true;
         const listeners = [

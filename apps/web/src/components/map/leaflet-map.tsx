@@ -149,6 +149,14 @@ function Spot({ m, latest }: { m: MapMarker; latest: React.RefObject<MapCanvasPr
           {m.title && <Tooltip>{m.title}</Tooltip>}
         </CircleMarker>
       );
+    case "text":
+      return (
+        <CircleMarker center={center} radius={0} interactive={false} pathOptions={{ stroke: false, fill: false }}>
+          <Tooltip permanent direction="center" className="map-pin-label map-area-label" interactive={false}>
+            <span style={{ color: m.color }}>{m.label}</span>
+          </Tooltip>
+        </CircleMarker>
+      );
     case "me":
       return (
         <CircleMarker

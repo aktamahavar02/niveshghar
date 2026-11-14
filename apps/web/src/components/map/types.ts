@@ -25,14 +25,15 @@ export type MapMarker = {
   color: string;
   /**
    * `ring`, `place`, `me`, `station` and `poi` only mark a spot, so they are never reported as clicked or
-   * hovered. A `poi` is a nearby place (school, temple, power line …), filled with its colour.
+   * hovered. A `poi` is a nearby place (school, temple, power line …), filled with its colour. A `text` is only
+   * its `label`, such as an area's name, with no mark and no pointer events.
    */
-  kind: "dot" | "pin" | "ring" | "place" | "me" | "cluster" | "station" | "poi";
+  kind: "dot" | "pin" | "ring" | "place" | "me" | "cluster" | "station" | "poi" | "text";
   /** The number on a `cluster`. */
   count?: number;
   /** Shown as a plain tooltip on a `station` or `poi`. */
   title?: string;
-  /** Always-visible text under a `pin`, such as the project name. */
+  /** Always-visible text under a `pin`, such as the project name, or the whole of a `text`. */
   label?: string;
 };
 

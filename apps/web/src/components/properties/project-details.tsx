@@ -86,6 +86,7 @@ import TrackRecordCard from "@/components/developers/track-record-card";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
 import CompareButton from "./compare-button";
+import CostCard from "./cost-card";
 import HealthCard from "./health-card";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
@@ -702,6 +703,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             locked={locked}
             onOpenTab={setTab}
           />
+          <CostCard className="lg:col-span-2" basic={basic} />
           <UnitsCard inv={basic.inventory ?? undefined} />
           {basic.promoterId && <TrackRecordCard promoterId={basic.promoterId} />}
           {locked ? <LoginPrompt /> : <SummaryExtras d={detail} />}
