@@ -1,13 +1,19 @@
 "use client";
+import { cn } from "@niveshghar/ui/lib/utils";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { contains, distanceKm, fitView, shiftedCenter } from "@/components/map/geo";
 import MapCanvas from "@/components/map/map-canvas";
+import { useMapProvider } from "@/components/map/provider";
 import type { Bounds, LatLng, MapCamera, MapMarker, SettledView } from "@/components/map/types";
+import { trpc } from "@/utils/trpc";
 
 import { colorFor, hasLocation, type InventoryMap, inrCompact, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import type { MapView } from "./map-state";
 import type { Place } from "./place-search";
+import { NearbyKey, nearbyMarkers } from "./nearby-markers";
+import { MapLayersPanel, useMapLayers } from "./map-layers";
 import { MY_LOCATION_ID } from "./use-my-location";
 import { useAreaUnit } from "./use-area-unit";
 import type { MapCluster, Property } from "./types";
@@ -16,6 +22,13 @@ const AHMEDABAD: LatLng = { lat: 23.0225, lng: 72.5714 };
 const DEFAULT_ZOOM = 14;
 const PIN_ZOOM = 15;
 const MAX_PINS = 300;
+/** Project names show under pins from this zoom. */
+const LABEL_ZOOM = 16;
+/** Long names would cover the neighbours' pins. */
+const shortName = (name: string) => {
+  const clean = name.replace(/\s+/g, " ").trim();
+  return clean.length > 26 ? `${clean.slice(0, 25).trimEnd()}…` : clean;
+};
 const RING_COLOR = "#111827";
 const CLUSTER_COLOR = "#1f2937";
 const CLUSTER_PREFIX = "cluster:";
@@ -173,6 +186,16 @@ export default function PropertyMap({
     bounds: null,
   });
 
+  const layers = useMapLayers(view.zoom);
+  const google = useMapProvider() === "google";
+  // Around the selected project: its nearest school, temple, metro, and anything worth knowing.
+  const nearby = useQuery({
+    ...trpc.rera.nearby.queryOptions({ id: selected?.id ?? 0 }),
+    enabled: !!selected,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  const places = selected ? nearbyMarkers(nearby.data?.data, selected.id) : [];
   const visible = properties.filter(hasLocation);
   const byId = new Map<string, Property>(visible.map((p) => [String(p.id), p]));
   const clusterByKey = new Map(clusters.map((c) => [c.key, c]));
@@ -188,9 +211,15 @@ export default function PropertyMap({
     lng: p.lng,
     color: colorFor(p.projectType),
     kind,
+    // Names only once pins show: zoomed out, they would pile on top of each other.
+    label: kind === "pin" && view.zoom >= LABEL_ZOOM ? shortName(p.name) : undefined,
   });
-  const markers: MapMarker[] =
-    view.zoom < PIN_ZOOM ? visible.map((p) => toMarker(p, "dot")) : pins.map((p) => toMarker(p, "pin"));
+  // Stations go first so projects draw over them.
+  const markers: MapMarker[] = [
+    ...layers.stations,
+    ...places,
+    ...(view.zoom < PIN_ZOOM ? visible.map((p) => toMarker(p, "dot")) : pins.map((p) => toMarker(p, "pin"))),
+  ];
   for (const c of clusters) {
     markers.push(
       c.projectId != null
@@ -233,6 +262,9 @@ export default function PropertyMap({
         start={{ center: start ? { lat: start.lat, lng: start.lng } : AHMEDABAD, zoom: start?.zoom ?? DEFAULT_ZOOM }}
         markers={markers}
         outlines={outlines}
+        lines={layers.lines}
+        areas={layers.areas}
+        transit={layers.googleTransit}
         onReady={setCamera}
         onViewChange={report}
         onMoved={({ center, zoom }) => onMoved({ lat: center.lat, lng: center.lng, zoom })}
@@ -254,6 +286,22 @@ export default function PropertyMap({
       />
       <FitOnce camera={camera} fitKey={fitKey} area={fitTo} restored={!!start} savedView={savedView} />
       <GlideToFocus camera={camera} focus={focus} />
+      {/*
+        Bottom left on a desktop, where the project preview (top right) cannot cover it. On a phone the preview
+        is a bottom sheet, so it stays top right, under Google's map type menu.
+      */}
+      <div
+        className={cn(
+          // The same edge gap and left line as the place search at the top (top-3 left-12).
+          "absolute bottom-3 left-12 z-[1000] flex flex-col items-start gap-1.5 max-md:top-14 max-md:right-2.5 max-md:bottom-auto max-md:left-auto max-md:items-end",
+          // Google puts its map type bar in that corner, so sit above it there.
+          google && "md:bottom-16",
+        )}
+      >
+        <MapLayersPanel layers={layers} />
+        {/* Hidden on phones, where the project preview covers this corner. */}
+        <NearbyKey markers={places} className="max-md:hidden" />
+      </div>
       <FlyToPlace camera={camera} place={place} />
 
       {hover && (

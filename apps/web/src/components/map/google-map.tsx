@@ -63,7 +63,25 @@ function settled(map: google.maps.Map): SettledView | null {
 function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOptions {
   const color = feature.getProperty("color") as string;
   const circle = google.maps.SymbolPath.CIRCLE;
-  switch (feature.getProperty("kind") as MapMarker["kind"] | "outline") {
+  switch (feature.getProperty("kind") as MapMarker["kind"] | "outline" | "line" | "area") {
+    case "area":
+      return { clickable: false, fillColor: color, fillOpacity: 0.18, strokeColor: color, strokeWeight: 1, strokeOpacity: 0.6, zIndex: 0 };
+    case "line": {
+      const faint = feature.getProperty("faint") as boolean;
+      return { clickable: false, strokeColor: color, strokeWeight: faint ? 3 : 5, strokeOpacity: faint ? 0.45 : 0.85, zIndex: 0 };
+    }
+    case "poi":
+      return {
+        zIndex: 1,
+        title: feature.getProperty("title") as string,
+        icon: { path: circle, scale: 6, fillColor: color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
+      };
+    case "station":
+      return {
+        zIndex: 1,
+        title: feature.getProperty("title") as string,
+        icon: { path: circle, scale: 4.5, fillColor: "#fff", fillOpacity: 1, strokeColor: color, strokeWeight: 2.5 },
+      };
     case "outline":
       return { fillColor: color, fillOpacity: 0.35, strokeColor: color, strokeWeight: 2, zIndex: 1 };
     case "cluster": {
@@ -86,12 +104,16 @@ function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOpti
         zIndex: 2,
         icon: { path: circle, scale: 4, fillColor: color, fillOpacity: 0.95, strokeColor: "#fff", strokeWeight: 1 },
       };
-    case "pin":
+    case "pin": {
+      const label = feature.getProperty("label") as string | undefined;
       return {
         zIndex: 3,
+        ...(label && { label: { text: label, className: "map-pin-label", color: "#111827", fontSize: "11px", fontWeight: "600" } }),
         icon: {
           path: PIN_PATH,
           anchor: new google.maps.Point(13, 34),
+          // The label sits under the pin's tip instead of over the pin.
+          labelOrigin: new google.maps.Point(13, 44),
           scale: 1,
           fillColor: color,
           fillOpacity: 1,
@@ -99,6 +121,7 @@ function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOpti
           strokeWeight: 2,
         },
       };
+    }
     case "ring":
       return {
         zIndex: 4,
@@ -207,16 +230,44 @@ type Wanted = { signature: string; build: () => google.maps.Data.FeatureOptions 
  * One entry for each thing on the map. The signature says whether it changed since the last render, and a
  * feature is built only when it did: this runs on every render, including each hover.
  */
-function wantedFeatures(markers: MapMarker[], outlines: NonNullable<MapCanvasProps["outlines"]>) {
+function wantedFeatures(
+  markers: MapMarker[],
+  outlines: NonNullable<MapCanvasProps["outlines"]>,
+  lines: NonNullable<MapCanvasProps["lines"]>,
+  areas: NonNullable<MapCanvasProps["areas"]>,
+) {
   const features = new Map<string, Wanted>();
+  for (const a of areas) {
+    const id = `area:${a.id}`;
+    features.set(id, {
+      signature: `${a.color},${a.rings.length}`,
+      build: () => ({
+        id,
+        // Each ring is its own polygon: these are separate patches, not one shape with holes.
+        geometry: new google.maps.Data.MultiPolygon(a.rings.map((r) => [r.map(([lat, lng]) => ({ lat, lng }))])),
+        properties: { kind: "area", color: a.color },
+      }),
+    });
+  }
+  for (const l of lines) {
+    const id = `line:${l.id}`;
+    features.set(id, {
+      signature: `${l.color},${l.faint ?? ""},${l.paths.length}`,
+      build: () => ({
+        id,
+        geometry: new google.maps.Data.MultiLineString(l.paths.map((p) => p.map(([lat, lng]) => ({ lat, lng })))),
+        properties: { kind: "line", color: l.color, faint: !!l.faint },
+      }),
+    });
+  }
   for (const m of markers) {
     const id = `${m.kind}:${m.id}`;
     features.set(id, {
-      signature: `${m.lat},${m.lng},${m.color},${m.count ?? ""}`,
+      signature: `${m.lat},${m.lng},${m.color},${m.count ?? ""},${m.label ?? ""}`,
       build: () => ({
         id,
         geometry: new google.maps.Data.Point({ lat: m.lat, lng: m.lng }),
-        properties: { kind: m.kind, color: m.color, target: m.id, count: m.count },
+        properties: { kind: m.kind, color: m.color, target: m.id, count: m.count, title: m.title, label: m.label },
       }),
     });
   }
@@ -235,7 +286,7 @@ function wantedFeatures(markers: MapMarker[], outlines: NonNullable<MapCanvasPro
 }
 
 export default function GoogleMap(props: MapCanvasProps) {
-  const { markers, outlines = [] } = props;
+  const { markers, outlines = [], lines = [], areas = [], transit = false } = props;
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [failed, setFailed] = useState(false);
@@ -290,6 +341,11 @@ export default function GoogleMap(props: MapCanvasProps) {
         instance.data.setStyle(styleFor);
 
         const targetOf = (e: google.maps.Data.MouseEvent) => e.feature.getProperty("target") as string;
+        // Stations and nearby places are clickable only so Google shows their name on hover; they are not projects.
+        const isStation = (e: google.maps.Data.MouseEvent) => {
+          const kind = e.feature.getProperty("kind");
+          return kind === "station" || kind === "poi";
+        };
         let first = true;
         const listeners = [
           instance.addListener("idle", () => {
@@ -302,13 +358,13 @@ export default function GoogleMap(props: MapCanvasProps) {
             first = false;
           }),
           instance.addListener("maptypeid_changed", () => saveMapType(instance.getMapTypeId() ?? "roadmap")),
-          instance.data.addListener("click", (e: google.maps.Data.MouseEvent) =>
-            latest.current.onMarkerClick?.(targetOf(e)),
-          ),
+          instance.data.addListener("click", (e: google.maps.Data.MouseEvent) => {
+            if (!isStation(e)) latest.current.onMarkerClick?.(targetOf(e));
+          }),
           // The Data layer has no mousemove, so the hover card stays where the pointer came in.
           instance.data.addListener("mouseover", (e: google.maps.Data.MouseEvent) => {
             const dom = e.domEvent;
-            if (!("clientX" in dom)) return;
+            if (!("clientX" in dom) || isStation(e)) return;
             const rect = el.getBoundingClientRect();
             latest.current.onMarkerHover?.(targetOf(e), { x: dom.clientX - rect.left, y: dom.clientY - rect.top });
           }),
@@ -345,7 +401,7 @@ export default function GoogleMap(props: MapCanvasProps) {
 
   useEffect(() => {
     if (!map) return;
-    const next = wantedFeatures(markers, outlines);
+    const next = wantedFeatures(markers, outlines, lines, areas);
     for (const id of shown.current.keys()) {
       if (next.has(id)) continue;
       const feature = map.data.getFeatureById(id);
@@ -357,7 +413,17 @@ export default function GoogleMap(props: MapCanvasProps) {
       map.data.add(build()); // replaces any feature with the same id
       shown.current.set(id, signature);
     }
-  }, [map, markers, outlines]);
+  }, [map, markers, outlines, lines, areas]);
+
+  // Google's own transit layer: made once, then put on or taken off the map.
+  const transitLayer = useRef<google.maps.TransitLayer | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    if (transit) {
+      transitLayer.current ??= new google.maps.TransitLayer();
+      transitLayer.current.setMap(map);
+    } else transitLayer.current?.setMap(null);
+  }, [map, transit]);
 
   return (
     <div className="relative h-full w-full">

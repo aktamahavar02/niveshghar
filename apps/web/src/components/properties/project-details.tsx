@@ -80,8 +80,7 @@ import {
   SummaryExtras,
   useDetail,
 } from "./detail-tabs";
-// Nearby places card: switched off for now. Re-enable together with the line in the Summary tab below.
-// import NearbyCard from "./nearby-card";
+import NearbyCard from "./nearby-card";
 import { photoUrl } from "./photos";
 import TrackRecordCard from "@/components/developers/track-record-card";
 import { ScrollToTop } from "@/components/scroll-to-top";
@@ -707,9 +706,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
           {basic.promoterId && <TrackRecordCard promoterId={basic.promoterId} />}
           {locked ? <LoginPrompt /> : <SummaryExtras d={detail} />}
 
-          {/* Nearby places: not needed for now. Uncomment (and the import above) to bring it back.
           {loc && <NearbyCard id={p.id} point={loc} />}
-          */}
 
           <p className="text-xs text-muted-foreground lg:col-span-2">
             Source: Gujarat RERA public portal

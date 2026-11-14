@@ -8,7 +8,8 @@ import z from "zod";
 
 type Tags = Record<string, string>;
 
-export type NearbyPlace = { name: string | null; m: number };
+/** `lat`/`lng` is the place's point nearest the project; copies saved before November 2026 lack it. */
+export type NearbyPlace = { name: string | null; m: number; lat?: number; lng?: number };
 export type NearbyCategory = { nearest: NearbyPlace[]; within: number };
 /** Keyed by category key; every key is present, with `within: 0` when nothing is mapped nearby. */
 export type NearbyData = Record<string, NearbyCategory>;
@@ -48,6 +49,14 @@ export const NEARBY_CATEGORIES: Category[] = [
   },
   { key: "bus", label: "Bus stop", group: "commute", radius: 800, selectors: ["[highway=bus_stop]"], match: (t) => t.highway === "bus_stop" },
   {
+    key: "brts",
+    label: "BRTS stop",
+    group: "commute",
+    radius: 1500,
+    selectors: ["[highway=bus_stop]", "[public_transport=station]", "[amenity=bus_station]"],
+    match: (t) => /\b(brts|janmarg|sitilink)\b/i.test(`${t.name ?? ""} ${t["name:en"] ?? ""} ${t.network ?? ""}`),
+  },
+  {
     key: "airport",
     label: "Airport",
     group: "commute",
@@ -78,12 +87,20 @@ export const NEARBY_CATEGORIES: Category[] = [
     match: (t) => t.amenity === "bank" || t.amenity === "atm",
   },
   {
-    key: "worship",
-    label: "Place of worship",
+    key: "temple",
+    label: "Temple",
     group: "daily",
-    radius: 1000,
-    selectors: ["[amenity=place_of_worship]"],
-    match: (t) => t.amenity === "place_of_worship",
+    radius: 1500,
+    selectors: ["[amenity=place_of_worship][religion=hindu]"],
+    match: (t) => t.amenity === "place_of_worship" && t.religion === "hindu",
+  },
+  {
+    key: "derasar",
+    label: "Jain derasar",
+    group: "daily",
+    radius: 2500,
+    selectors: ["[amenity=place_of_worship][religion=jain]"],
+    match: (t) => t.amenity === "place_of_worship" && t.religion === "jain",
   },
   { key: "park", label: "Park", group: "lifestyle", radius: 1500, selectors: ["[leisure=park]"], match: (t) => t.leisure === "park" },
   { key: "gym", label: "Gym", group: "lifestyle", radius: 1500, selectors: ["[leisure=fitness_centre]"], match: (t) => t.leisure === "fitness_centre" },
@@ -105,6 +122,14 @@ export const NEARBY_CATEGORIES: Category[] = [
     match: (t) => t.landuse === "landfill" || t.amenity === "waste_disposal",
   },
   { key: "track", label: "Railway line", group: "caution", radius: 250, selectors: ["[railway=rail]"], match: (t) => t.railway === "rail" },
+  {
+    key: "power",
+    label: "High-tension power line",
+    group: "caution",
+    radius: 300,
+    selectors: ["[power=line]"],
+    match: (t) => t.power === "line",
+  },
 ];
 
 const KEYS = new Set(NEARBY_CATEGORIES.map((c) => c.key));
@@ -114,7 +139,16 @@ export const nearbyDataSchema = z
   .record(
     z.string(),
     z.object({
-      nearest: z.array(z.object({ name: z.string().max(120).nullable(), m: z.number().int().min(0).max(60_000) })).max(3),
+      nearest: z
+        .array(
+          z.object({
+            name: z.string().max(120).nullable(),
+            m: z.number().int().min(0).max(60_000),
+            lat: z.number().min(-90).max(90).optional(),
+            lng: z.number().min(-180).max(180).optional(),
+          }),
+        )
+        .max(3),
       within: z.number().int().min(0).max(5000),
     }),
   )
@@ -122,11 +156,24 @@ export const nearbyDataSchema = z
 
 export const NEARBY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * Whether a saved copy has every current category and a map point for each place. Older copies are looked up
+ * again before their month is up, so new categories and the map markers appear without waiting.
+ */
+export function isCurrentNearby(data: NearbyData | null): boolean {
+  if (!data) return false;
+  return NEARBY_CATEGORIES.every((c) => {
+    const d = data[c.key];
+    return !!d && d.nearest.every((p) => p.lat != null && p.lng != null);
+  });
+}
+
 export function buildQuery(lat: number, lng: number): string {
   const parts = NEARBY_CATEGORIES.flatMap((c) =>
     c.selectors.map((s) => `nwr(around:${c.radius},${lat},${lng})${s};`),
   );
-  return `[out:json][timeout:60];(${parts.join("")});out center tags qt 4000;`;
+  // Full shapes, not centre points: a power line or industrial estate is near where its closest edge is.
+  return `[out:json][timeout:60];(${parts.join("")});out tags geom qt 4000;`;
 }
 
 const R = 6_371_000;
@@ -138,7 +185,24 @@ function metres(lat1: number, lng1: number, lat2: number, lng2: number) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-type Element = { lat?: number; lon?: number; center?: { lat: number; lon: number }; tags?: Tags };
+type Point = { lat: number; lon: number };
+type Element = {
+  lat?: number;
+  lon?: number;
+  center?: Point;
+  geometry?: (Point | null)[];
+  members?: { geometry?: (Point | null)[] }[];
+  tags?: Tags;
+};
+
+/** Every point of an element's shape: the node itself, a way's points, or all of a relation's member ways. */
+function pointsOf(e: Element): Point[] {
+  if (e.lat != null && e.lon != null) return [{ lat: e.lat, lon: e.lon }];
+  const all = [...(e.geometry ?? []), ...(e.members ?? []).flatMap((m) => m.geometry ?? [])];
+  const pts = all.filter((p): p is Point => !!p);
+  return pts.length ? pts : e.center ? [e.center] : [];
+}
+const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
 
 /** Nearest few places per category, with a count of what is within its radius. */
 export function summarize(elements: Element[], lat: number, lng: number): NearbyData {
@@ -148,10 +212,17 @@ export function summarize(elements: Element[], lat: number, lng: number): Nearby
     for (const e of elements) {
       const t = e.tags;
       if (!t || !c.match(t)) continue;
-      const elat = e.lat ?? e.center?.lat;
-      const elng = e.lon ?? e.center?.lon;
-      if (elat == null || elng == null) continue;
-      const m = Math.round(metres(lat, lng, elat, elng));
+      // The shape's point closest to the project stands for the place.
+      let best: Point | null = null;
+      let bestM = Infinity;
+      for (const p of pointsOf(e)) {
+        const d = metres(lat, lng, p.lat, p.lon);
+        if (d < bestM) [best, bestM] = [p, d];
+      }
+      if (!best) continue;
+      const elat = best.lat;
+      const elng = best.lon;
+      const m = Math.round(bestM);
       if (m > c.radius) continue;
       found.push({ name: (t["name:en"] ?? t.name ?? null)?.trim().slice(0, 120) || null, m, lat: elat, lng: elng });
     }
@@ -167,7 +238,10 @@ export function summarize(elements: Element[], lat: number, lng: number): Nearby
       );
       if (!dup) unique.push(f);
     }
-    out[c.key] = { nearest: unique.slice(0, 3).map(({ name, m }) => ({ name, m })), within: unique.length };
+    out[c.key] = {
+      nearest: unique.slice(0, 3).map(({ name, m, lat: plat, lng: plng }) => ({ name, m, lat: round5(plat), lng: round5(plng) })),
+      within: unique.length,
+    };
   }
   return out;
 }

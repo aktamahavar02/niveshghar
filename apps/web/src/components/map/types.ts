@@ -23,10 +23,17 @@ export type MapMarker = {
   lat: number;
   lng: number;
   color: string;
-  /** `ring`, `place` and `me` only mark a spot, so they ignore the mouse. */
-  kind: "dot" | "pin" | "ring" | "place" | "me" | "cluster";
+  /**
+   * `ring`, `place`, `me`, `station` and `poi` only mark a spot, so they are never reported as clicked or
+   * hovered. A `poi` is a nearby place (school, temple, power line …), filled with its colour.
+   */
+  kind: "dot" | "pin" | "ring" | "place" | "me" | "cluster" | "station" | "poi";
   /** The number on a `cluster`. */
   count?: number;
+  /** Shown as a plain tooltip on a `station` or `poi`. */
+  title?: string;
+  /** Always-visible text under a `pin`, such as the project name. */
+  label?: string;
 };
 
 /** The same blue dot every map app uses for "you are here". */
@@ -34,10 +41,27 @@ export const MY_LOCATION_COLOR = "#1a73e8";
 
 export type MapOutline = { id: string; path: [number, number][]; color: string };
 
+/** A lightly filled area drawn under everything else, such as an industrial estate. Never clicked or hovered. */
+export type MapArea = { id: string; rings: [number, number][][]; color: string };
+
+/** A line drawn under the markers, such as a metro route. Never clicked or hovered. */
+export type MapLine = {
+  id: string;
+  /** One or more runs of [lat, lng]. */
+  paths: [number, number][][];
+  color: string;
+  /** Fainter and thinner, for a line still being built. */
+  faint?: boolean;
+};
+
 export type MapCanvasProps = {
   start: CameraView;
   markers: MapMarker[];
   outlines?: MapOutline[];
+  lines?: MapLine[];
+  areas?: MapArea[];
+  /** Google only: Google's own metro and rail lines and stations. */
+  transit?: boolean;
   /** Off where the map sits in a scrolling page, so it does not capture page scrolling. */
   scrollZoom?: boolean;
   /** Google only: open in this map type instead of the one last picked. */

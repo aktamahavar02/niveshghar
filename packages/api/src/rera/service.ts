@@ -1,5 +1,5 @@
 import type { DetailData } from "./detail-fetch";
-import { NEARBY_TTL_MS, type NearbyData } from "./nearby";
+import { isCurrentNearby, NEARBY_TTL_MS, type NearbyData } from "./nearby";
 import {
   getDetailMeta,
   readDetail,
@@ -73,7 +73,8 @@ export async function getNearbyView(id: number): Promise<NearbyView | null> {
     located: n.located,
     data: n.data,
     fetchedAt: n.fetchedAt?.toISOString() ?? null,
-    needsRefresh: n.located && !fresh,
+    // An older copy without map points or the newer categories is looked up again even within its month.
+    needsRefresh: n.located && (!fresh || !isCurrentNearby(n.data)),
   };
 }
 
@@ -86,7 +87,7 @@ export async function submitNearby(userId: string, id: number, data: NearbyData)
   const n = await readNearby(id);
   if (!n) return "not-found";
   if (!n.located) return "no-location";
-  if (n.fetchedAt && Date.now() - n.fetchedAt.getTime() < NEARBY_TTL_MS) return "already-fresh";
+  if (n.fetchedAt && Date.now() - n.fetchedAt.getTime() < NEARBY_TTL_MS && isCurrentNearby(n.data)) return "already-fresh";
   if ((await recentNearbyCount(userId, SUBMIT_WINDOW_MS)) >= NEARBY_SUBMIT_LIMIT) return "rate-limited";
   await saveNearby(id, data, userId);
   return "saved";

@@ -16,7 +16,7 @@ import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 import { queryClient, trpc, trpcClient } from "@/utils/trpc";
 
-const distance = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`);
+import { distance, GROUP_COLORS } from "./nearby-markers";
 const radiusText = (m: number) => (m < 1000 ? `${m} m` : `${m / 1000} km`);
 
 /**
@@ -49,12 +49,17 @@ function Rows({ data }: { data: NearbyData }) {
       {NEARBY_GROUPS.map((g) => {
         const cats = NEARBY_CATEGORIES.filter((c) => c.group === g.key);
         const caution = g.key === "caution";
-        // Worth-knowing items only matter when present; the rest show "none mapped" so a gap is visible.
-        const shown = caution ? cats.filter((c) => (data[c.key]?.within ?? 0) > 0) : cats;
+        // Worth-knowing items only matter when present; the rest show "none mapped" so a gap is visible. A
+        // category missing from an older saved copy is left out rather than shown as "none mapped".
+        const shown = cats.filter((c) => data[c.key] && (!caution || data[c.key]!.within > 0));
         if (shown.length === 0) return null;
         return (
           <section key={g.key} className="flex flex-col gap-2">
-            <h3 className="text-xs font-medium text-muted-foreground">{g.label}</h3>
+            <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              {/* The same colour as this group's markers on the map above. */}
+              <span aria-hidden className="inline-block size-2 rounded-full" style={{ background: GROUP_COLORS[g.key] }} />
+              {g.label}
+            </h3>
             <ul className="flex flex-col gap-1.5 text-sm">
               {shown.map((c) => {
                 const d = data[c.key];

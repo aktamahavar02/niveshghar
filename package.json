@@ -26,6 +26,8 @@
     "replay:gujrera:detail": "tsx scripts/replay-gujrera-detail.ts",
     "fetch:nearby": "tsx scripts/fetch-nearby.ts",
     "fetch:places": "tsx scripts/fetch-places.ts",
+    "fetch:transit": "tsx scripts/fetch-transit.ts",
+    "fetch:watch": "tsx scripts/fetch-watch.ts",
     "env:preview": "tsx scripts/sync-vercel-env.ts preview",
     "env:production": "tsx scripts/sync-vercel-env.ts production",
     "deploy": "vercel deploy",

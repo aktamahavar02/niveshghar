@@ -38,3 +38,25 @@
     transform: scaleX(0);
   }
 }
+
+/* Project names under map pins: a white halo keeps them readable on streets and satellite alike. */
+.map-pin-label {
+  text-shadow:
+    0 0 2px #fff,
+    0 0 2px #fff,
+    0 0 3px #fff,
+    0 0 4px #fff;
+  white-space: nowrap;
+}
+/* Leaflet draws its tooltips as boxes; here only the text should show. */
+.leaflet-tooltip.map-pin-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  color: #111827;
+  font: 600 11px/1.2 ui-sans-serif, system-ui, sans-serif;
+}
+.leaflet-tooltip.map-pin-label::before {
+  display: none;
+}

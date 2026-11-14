@@ -13,6 +13,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import z from "zod";
 
+import { GOOGLE_AVAILABLE, type MapProvider, setMapProvider, useMapProvider } from "@/components/map/provider";
 import { authClient } from "@/lib/auth-client";
 import { loginHref } from "@/lib/login-redirect";
 import { queryClient, trpc } from "@/utils/trpc";
@@ -155,6 +156,43 @@ function PreferencesCard() {
   );
 }
 
+const MAP_OPTIONS: { value: MapProvider; label: string; note: string }[] = [
+  { value: "osm", label: "OpenStreetMap", note: "Open, community-made map" },
+  { value: "google", label: "Google Maps", note: "Satellite view and Google's metro lines" },
+];
+
+/** Which map the search map and project pages use. Kept on this device rather than the account. */
+function MapCard() {
+  const provider = useMapProvider();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Map</CardTitle>
+        <CardDescription>The map used on the Map page. Saved on this device.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <RadioGroup
+          value={provider}
+          onValueChange={(v) => {
+            setMapProvider(v as MapProvider);
+            toast.success("Map changed");
+          }}
+          aria-label="Map"
+          className="gap-3"
+        >
+          {MAP_OPTIONS.map((o) => (
+            <Label key={o.value} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-normal max-md:min-h-10">
+              <RadioGroupItem value={o.value} />
+              {o.label}
+              <span className="text-muted-foreground">{o.note}</span>
+            </Label>
+          ))}
+        </RadioGroup>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function ProfileForm() {
   const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
@@ -169,6 +207,7 @@ export default function ProfileForm() {
         <>
           <NameForm user={session.user} />
           <PreferencesCard />
+          {GOOGLE_AVAILABLE && <MapCard />}
         </>
       ) : (
         <Skeleton className="h-64 w-full" />
