@@ -68,7 +68,7 @@ type Props = {
   selectedId: number | null;
   /** Opens the project in the map's preview. Without it, a click goes to the project's page. */
   onSelect?: (p: Property) => void;
-  /** No map beside the list: it fills the page, with its content in a centred column. */
+  /** No map beside the list: it fills the page. */
   wide?: boolean;
   /** Shown beside the sort menu, such as the Saved page's map switch. */
   action?: React.ReactNode;
@@ -85,6 +85,19 @@ export default function PropertySidebar(props: Props) {
   const savedMode = props.mode === "saved";
   const unit = useAreaUnit();
   const searching = props.searchTerm.length > 0;
+  const status =
+    (error
+      ? `Failed to load data: ${error}`
+      : loading
+        ? "Loading projects…"
+        : savedMode
+          ? props.needsLogin
+            ? "Login required"
+            : `${matching} of ${total} saved`
+          : props.closeMatch
+            ? `No exact match for "${props.searchTerm}". Showing ${total} close ${total === 1 ? "match" : "matches"}${props.fetching ? " · updating…" : ""}`
+            : `${matching} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`) +
+    (flaggedCount > 0 ? ` · ${flaggedCount} without map location` : "");
 
   return (
     <aside
@@ -101,16 +114,27 @@ export default function PropertySidebar(props: Props) {
       )}
     >
         <>
-          <div className={cn("flex flex-col gap-3 p-3", props.wide && "mx-auto w-full max-w-3xl")}>
+          <div className={cn("flex flex-col gap-3 p-3", props.wide && "gap-4 p-4")}>
+            {/* Shaped like the search page: title, then search and map, then count, compare and sort. Beside the map
+                the column is narrow, so the title is kept for screen readers only. */}
+            {savedMode && (
+              <div className={props.wide ? "flex flex-col gap-1" : "sr-only"}>
+                <h1 className="text-2xl font-semibold max-md:text-xl">Saved projects</h1>
+                <p className="text-sm text-muted-foreground">
+                  Your shortlist. Search it, sort it, compare up to {MAX_COMPARED} side by side or see them on the map.
+                </p>
+              </div>
+            )}
             {/* On phones the map has its own search bar below it. Saved projects filter here, as you type. */}
+            <div className={cn("flex gap-2", !savedMode && "max-md:hidden")}>
             <form
-              className={savedMode ? undefined : "max-md:hidden"}
+              className="min-w-0 flex-1"
               onSubmit={(e) => {
                 e.preventDefault();
                 props.onQuerySubmit();
               }}
             >
-              <InputGroup>
+              <InputGroup className={cn(savedMode && "h-10")}>
                 <InputGroupAddon>
                   <SearchIcon />
                 </InputGroupAddon>
@@ -130,6 +154,8 @@ export default function PropertySidebar(props: Props) {
                 )}
               </InputGroup>
             </form>
+            {savedMode && props.action}
+            </div>
 
             <div className="flex items-center gap-2">
               {!savedMode && (
@@ -144,24 +170,26 @@ export default function PropertySidebar(props: Props) {
                   {props.activeFilters > 0 && <Badge>{props.activeFilters}</Badge>}
                 </Button>
               )}
-              <div className="min-w-0 flex-1">
+              {savedMode && (
+                <p role="status" className="min-w-0 flex-1 text-sm text-muted-foreground">
+                  {status}
+                </p>
+              )}
+              {savedMode && total >= 2 && (
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  className="shrink-0"
+                  render={<Link href={`/compare?ids=${results.slice(0, MAX_COMPARED).map((p) => p.id).join(",")}`} />}
+                >
+                  <GitCompareIcon data-icon="inline-start" />
+                  {total > MAX_COMPARED ? `Compare first ${MAX_COMPARED}` : "Compare"}
+                </Button>
+              )}
+              <div className={savedMode ? "w-40 shrink-0" : "min-w-0 flex-1"}>
                 <SortSelect value={props.sort} searching={searching} onChange={props.onSortChange} />
               </div>
-              {props.action}
             </div>
-
-            {savedMode && total >= 2 && (
-              <Button
-                variant="outline"
-                size="sm"
-                nativeButton={false}
-                className="max-md:h-10"
-                render={<Link href={`/compare?ids=${results.slice(0, MAX_COMPARED).map((p) => p.id).join(",")}`} />}
-              >
-                <GitCompareIcon data-icon="inline-start" />
-                {total > MAX_COMPARED ? `Compare first ${MAX_COMPARED} saved` : "Compare saved projects"}
-              </Button>
-            )}
 
             {!savedMode && props.panelOpen && (
               <PropertyFilters
@@ -176,20 +204,7 @@ export default function PropertySidebar(props: Props) {
               />
             )}
 
-            <p className="text-xs text-muted-foreground">
-              {error
-                ? `Failed to load data: ${error}`
-                : loading
-                  ? "Loading projects…"
-                  : savedMode
-                    ? props.needsLogin
-                      ? "Login required"
-                      : `${matching} of ${total} saved`
-                    : props.closeMatch
-                      ? `No exact match for "${props.searchTerm}". Showing ${total} close ${total === 1 ? "match" : "matches"}${props.fetching ? " · updating…" : ""}`
-                      : `${matching} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`}
-              {flaggedCount > 0 && ` · ${flaggedCount} without map location`}
-            </p>
+            {!savedMode && <p className="text-xs text-muted-foreground">{status}</p>}
             {!savedMode && !loading && !error && props.hiddenByFilters > 0 && (
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                 {props.hiddenByFilters} hidden by filters
@@ -202,11 +217,11 @@ export default function PropertySidebar(props: Props) {
           <Separator />
           <ScrollArea className="min-h-0 flex-1">
             {props.needsLogin ? (
-              <div className={cn("p-3", props.wide && "mx-auto w-full max-w-3xl")}>
+              <div className={cn("p-3", props.wide && "p-4")}>
                 <LoginPrompt title="Login to see your saved properties" description="Save properties from the map and find them here." />
               </div>
             ) : loading ? (
-              <div className={cn("flex flex-col gap-2 p-3", props.wide && "mx-auto w-full max-w-3xl")}>
+              <div className={cn("flex flex-col gap-2 p-3", props.wide && "p-4")}>
                 {Array.from({ length: 8 }, (_, i) => (
                   <Skeleton key={i} className="h-14 w-full" />
                 ))}
@@ -239,7 +254,7 @@ export default function PropertySidebar(props: Props) {
                 </EmptyHeader>
               </Empty>
             ) : (
-              <ul className={cn("flex flex-col max-md:pb-20", props.wide && "mx-auto w-full max-w-3xl md:border-x")}>
+              <ul className={"flex flex-col max-md:pb-20"}>
                 {results.map((p) => (
                   <ProjectRow
                     key={p.id}

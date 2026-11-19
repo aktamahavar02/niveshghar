@@ -309,7 +309,7 @@ export default function PropertyExplorer({
           savedMode && signedIn ? (
             <Button
               variant="outline"
-              className="shrink-0 max-md:h-10"
+              className="h-10 shrink-0"
               aria-pressed={savedMap}
               onClick={toggleSavedMap}
             >
@@ -377,8 +377,9 @@ export default function PropertyExplorer({
         {/* Tab attached to the sidebar's right edge; same surface colors as the sidebar. */}
         <Button
           variant="outline"
-          size="icon-lg"
-          className="absolute top-0 left-0 z-[1000] rounded-l-none max-md:hidden border-l-0 border-border bg-background shadow-md hover:bg-muted dark:border-border dark:bg-background dark:hover:bg-muted"
+          size="icon"
+          // 12px down and 32px tall: level with the sidebar's search box and the map's place search.
+          className="absolute top-3 left-0 z-[1000] rounded-l-none max-md:hidden border-l-0 border-border bg-background shadow-md hover:bg-muted dark:border-border dark:bg-background dark:hover:bg-muted"
           aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((c) => !c)}

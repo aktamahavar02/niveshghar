@@ -49,7 +49,7 @@ export default function DeveloperProfile({ id }: { id: number }) {
 
   if (q.isPending) {
     return (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4" aria-hidden>
+      <div className="flex w-full flex-col gap-4 p-4" aria-hidden>
         <Skeleton className="h-8 w-72" />
         <Skeleton className="h-4 w-48" />
         <Skeleton className="h-48 w-full" />
@@ -81,7 +81,7 @@ export default function DeveloperProfile({ id }: { id: number }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 max-md:pb-8">
+      <div className="flex w-full flex-col gap-4 p-4 max-md:pb-8">
         <Button
           variant="ghost"
           size="sm"

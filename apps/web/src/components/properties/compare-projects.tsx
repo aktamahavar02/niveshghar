@@ -1,4 +1,5 @@
 "use client";
+import { ScrollX } from "@/components/scroll-x";
 import { Badge } from "@niveshghar/ui/components/badge";
 import { Button } from "@niveshghar/ui/components/button";
 import {
@@ -165,7 +166,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
       return sessionPending ? (
         <Skeleton className="h-5 w-24" />
       ) : (
-        <Link href={loginHref(ids.length ? `/compare?ids=${ids.join(",")}` : "/compare")} className="text-xs text-primary underline-offset-4 hover:underline">
+        <Link href={loginHref(ids.length ? `/compare?ids=${ids.join(",")}` : "/compare")} className="relative text-xs text-primary underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3.5 hover:underline">
           Log in to see
         </Link>
       );
@@ -180,7 +181,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+      <div className="flex w-full flex-col gap-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-1">
             <h1 tabIndex={-1} className="text-2xl font-semibold outline-none">Compare projects</h1>
@@ -203,7 +204,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
             </Button>
           </Empty>
         ) : (
-          <div className="overflow-x-auto border">
+          <ScrollX pad="6rem">
             {signedIn && projects.map((b) => b && <RefreshDetail key={b.project.id} p={b.project} />)}
             <table className="w-full border-collapse">
               <thead>
@@ -217,7 +218,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
                         scope="col"
                         // Equal columns, so names and photos line up whatever their content.
                         style={{ width: `${100 / ids.length}%` }}
-                        className="min-w-52 p-3 text-left font-normal max-md:min-w-40 max-md:p-2"
+                        className="min-w-52 snap-start p-3 text-left font-normal max-md:min-w-40 max-md:p-2"
                       >
                         <div className="flex flex-col gap-2">
                           <Cover key={b?.coverUid} uid={b?.coverUid} />
@@ -336,7 +337,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
                 {row("RERA number", (b) => <span className="break-all font-mono text-xs">{b.regNo}</span>)}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         )}
 
         {ids.length > 0 && (

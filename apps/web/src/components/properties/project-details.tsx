@@ -605,7 +605,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
   const [tab, setTab] = useState<string>("summary");
   const loc = hasLocation(p) && !basic.badCoordinates ? p : null;
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+    <div className="flex w-full flex-col gap-4 p-4">
       <Button
         variant="ghost"
         size="sm"
@@ -740,7 +740,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
 function PageSkeleton() {
   return (
     <div
-      className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4"
+      className="flex w-full flex-col gap-4 p-4"
       aria-busy="true"
     >
       <span role="status" className="sr-only">

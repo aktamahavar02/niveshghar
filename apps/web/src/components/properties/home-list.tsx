@@ -79,7 +79,7 @@ export default function HomeList({ q }: { q: string }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+      <div className="flex w-full flex-col gap-4 p-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold max-md:text-xl">Find a property in Gujarat</h1>
           <p className="text-sm text-muted-foreground">Search RERA-registered projects, then explore them on the map.</p>

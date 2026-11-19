@@ -82,7 +82,8 @@ export default function AppSidebar() {
           : cn("transition-[width] duration-150", collapsed ? "w-14" : "w-48"),
       )}
     >
-      <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between pl-2")}>
+      {/* 4px down and 32px tall, so it lines up with the 32px search box beside it, 12px from the top (property-sidebar.tsx). */}
+      <div className={cn("mt-1 flex items-center", collapsed ? "justify-center" : "justify-between pl-2")}>
         {!collapsed && (
           <Link href="/" className="truncate text-sm" aria-label="NiveshGhar home">
             <Logo className="[&_svg]:size-5" />
@@ -90,7 +91,7 @@ export default function AppSidebar() {
         )}
         <Button
           variant="ghost"
-          size="icon-lg"
+          size="icon"
           aria-label={toggleLabel}
           aria-expanded={!collapsed}
           title={toggleLabel}

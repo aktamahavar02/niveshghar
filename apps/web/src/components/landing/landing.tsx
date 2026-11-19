@@ -329,8 +329,8 @@ export default function Landing() {
       </section>
       </div>
 
-      {/* Black for now, like a lit survey sheet: `dark` switches the theme colours inside, so the glyphs and text turn light. */}
-      <section aria-label="What is on record" className="dark relative isolate overflow-hidden border-t bg-black text-foreground">
+      {/* Follows the theme: the glyphs take the foreground colour, dark on light and light on dark. */}
+      <section aria-label="What is on record" className="relative isolate overflow-hidden border-t bg-muted/40">
         <GlyphField className="absolute inset-0 -z-10" />
         <dl className={cn(WRAP, "grid grid-cols-3 gap-4 py-12 sm:gap-8 md:py-16")}>
           {COUNTS.map((c) => (

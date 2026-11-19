@@ -92,7 +92,7 @@ export default function DevelopersList() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 max-md:pb-24">
+      <div className="flex w-full flex-col gap-4 p-4 max-md:pb-24">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold max-md:text-xl">Developers</h1>
           <p className="text-sm text-muted-foreground">
@@ -122,7 +122,7 @@ export default function DevelopersList() {
           </InputGroup>
           <div className="w-48 max-md:flex-1">
             <Select value={sort} onValueChange={(v) => setSort(v as DeveloperSort)} items={SORTS}>
-              <SelectTrigger className="h-10 w-full" aria-label="Sort developers">
+              <SelectTrigger className="w-full data-[size=default]:h-10" aria-label="Sort developers">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

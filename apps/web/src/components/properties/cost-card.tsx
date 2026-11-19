@@ -226,7 +226,10 @@ function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             "text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            wide ? "h-8 flex-1 px-2 max-md:h-10" : "h-5 min-w-6 px-1.5 max-md:h-8 max-md:min-w-9",
+            wide
+              ? "h-8 flex-1 px-2 max-md:h-10"
+              // The compact switch sits in a label row; on phones its tap area reaches 40px tall without moving the row.
+              : "relative h-5 min-w-6 px-1.5 max-md:h-8 max-md:min-w-10 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1",
             value === o.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
           )}
         >

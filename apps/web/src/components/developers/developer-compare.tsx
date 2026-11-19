@@ -1,4 +1,5 @@
 "use client";
+import { ScrollX } from "@/components/scroll-x";
 import { Button } from "@niveshghar/ui/components/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@niveshghar/ui/components/empty";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
@@ -41,7 +42,7 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4">
+      <div className="flex w-full flex-col gap-4 p-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold max-md:text-xl">Compare developers</h1>
           <p className="text-sm text-muted-foreground">
@@ -54,7 +55,7 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
         ) : q.error ? (
           <p className="text-sm text-muted-foreground">Failed to load: {q.error.message}</p>
         ) : (
-          <div className="overflow-x-auto border">
+          <ScrollX pad="7rem">
             <table className="w-full border-collapse">
               <thead>
                 <tr className="align-top">
@@ -64,7 +65,7 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
                       key={d.id}
                       scope="col"
                       style={{ width: `${100 / developers.length}%` }}
-                      className="min-w-48 p-3 text-left font-normal max-md:min-w-40 max-md:p-2"
+                      className="min-w-48 snap-start p-3 text-left font-normal max-md:min-w-40 max-md:p-2"
                     >
                       <Link href={`/developers/${d.id}`} className="text-sm font-medium underline-offset-4 hover:underline">
                         {d.name}
@@ -98,7 +99,7 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         )}
       </div>
     </div>
