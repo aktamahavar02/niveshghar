@@ -7,6 +7,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 /** "of 3 projects", the base a figure stands on, so 2 of 2 is not read like 20 of 20. */
 export const basedOn = (n: number) => (n === 0 ? "No data yet" : `Based on ${plural(n, "project")}`);
 
+/**
+ * The colour rules for the two deadline figures, shared by the record grid and the developers table. `base` is
+ * how many projects the figure is known for: with none, there is nothing to judge.
+ */
+export const lateTone = (late: number, base: number) => (base === 0 ? null : late > 0 ? "warn" : "good");
+export const extendedTone = (extended: number, base: number) =>
+  base === 0 ? null : extended / base >= 0.5 ? "warn" : extended === 0 ? "good" : null;
+
 export type RecordRow = {
   key: string;
   label: string;
@@ -15,7 +23,19 @@ export type RecordRow = {
   detail: string;
   /** True when the figure is a warning sign for buyers. */
   warn: boolean;
+  /**
+   * True when the figure passes its check: nothing late, extended or overdue. Only for checks with data behind
+   * them, never for plain counts, and never for the developer's own unverified list of earlier projects.
+   */
+  good: boolean;
 };
+
+/** "Check" in red for a warning sign, "Good" in green for a passed check, nothing for a plain figure. */
+export function RecordBadge({ row }: { row: RecordRow }) {
+  if (row.warn) return <Badge variant="destructive">Check</Badge>;
+  if (row.good) return <Badge variant="success">Good</Badge>;
+  return null;
+}
 
 /**
  * The delivery record as labelled rows, shared by the profile, the comparison and a project's page. Wording
@@ -33,13 +53,15 @@ export function recordRows(r: DeveloperRecord): RecordRow[] {
           ? `${plural(r.completed, "complete")} · ${plural(r.withProgress - r.completed, "under way", "under way")}`
           : "Progress not known yet",
       warn: false,
+      good: false,
     },
     {
       key: "late",
       label: "Past deadline, unfinished",
       value: r.withProgress > 0 ? r.late.toLocaleString("en-IN") : null,
       detail: basedOn(r.withProgress),
-      warn: r.late > 0,
+      warn: lateTone(r.late, r.withProgress) === "warn",
+      good: lateTone(r.late, r.withProgress) === "good",
     },
     {
       key: "extended",
@@ -49,7 +71,8 @@ export function recordRows(r: DeveloperRecord): RecordRow[] {
         r.extended > 0 && r.avgExtensionMonths != null
           ? `Average extension ${plural(r.avgExtensionMonths, "month")}`
           : basedOn(r.withDeadline),
-      warn: r.withDeadline > 0 && r.extended / r.withDeadline >= 0.5,
+      warn: extendedTone(r.extended, r.withDeadline) === "warn",
+      good: extendedTone(r.extended, r.withDeadline) === "good",
     },
     {
       key: "booked",
@@ -58,6 +81,7 @@ export function recordRows(r: DeveloperRecord): RecordRow[] {
       detail:
         r.units > 0 ? `${r.booked.toLocaleString("en-IN")} of ${r.units.toLocaleString("en-IN")} units` : basedOn(0),
       warn: false,
+      good: false,
     },
     {
       key: "filings",
@@ -65,6 +89,7 @@ export function recordRows(r: DeveloperRecord): RecordRow[] {
       value: r.withFilings > 0 ? r.overdue.toLocaleString("en-IN") : null,
       detail: r.withFilings > 0 ? `${plural(r.filed, "filing")} made · ${basedOn(r.withFilings).toLowerCase()}` : basedOn(0),
       warn: r.overdue > 0,
+      good: r.withFilings > 0 && r.overdue === 0,
     },
     {
       key: "previous",
@@ -76,6 +101,7 @@ export function recordRows(r: DeveloperRecord): RecordRow[] {
             (r.previous.withCases > 0 ? ` · ${r.previous.withCases} with court cases` : "")
           : "None listed",
       warn: r.previous.delayed > 0 || r.previous.withCases > 0,
+      good: false,
     },
   ];
 }
@@ -89,7 +115,7 @@ export function RecordGrid({ record, className }: { record: DeveloperRecord; cla
           <dt className="text-xs text-muted-foreground">{row.label}</dt>
           <dd className="flex items-center gap-2 text-lg font-semibold tabular-nums">
             {row.value ?? <span className="text-muted-foreground">—</span>}
-            {row.warn && <Badge variant="destructive">Check</Badge>}
+            <RecordBadge row={row} />
           </dd>
           <dd className="text-xs text-muted-foreground">{row.detail}</dd>
         </div>

@@ -2,14 +2,18 @@
 import { Badge } from "@niveshghar/ui/components/badge";
 import { Checkbox } from "@niveshghar/ui/components/checkbox";
 import { Label } from "@niveshghar/ui/components/label";
+import type { ProjectCriteria } from "@niveshghar/api/rera/types";
+import { AREA_UNIT_INFO } from "@niveshghar/api/rera/format";
 import { cn } from "@niveshghar/ui/lib/utils";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, LayersIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useMapProvider } from "@/components/map/provider";
-import { contains } from "@/components/map/geo";
 import type { Bounds, MapArea, MapLine, MapMarker } from "@/components/map/types";
+
+import { PRICE_GRADIENT, PRICE_MODES, type PriceMode, usePriceLayer } from "./price-layer";
+import { useAreaUnit } from "./use-area-unit";
 
 /** Written by `pnpm fetch:transit` from OpenStreetMap. */
 type TransitFile = {
@@ -27,54 +31,44 @@ type WatchFile = {
   areas: { id: string; kind: "industrial" | "waste"; rings: [number, number][][] }[];
   lines: { id: string; kind: "power"; paths: [number, number][][] }[];
 };
-type Box = [number, number, number, number]; // south, west, north, east
-/** Written by `pnpm fetch:talukas` from geoBoundaries: names, and where each level's border cells are. */
-type TalukaIndex = {
-  talukas: { id: string; name: string; district: string | null; lat: number; lng: number }[];
-  /** Coarse to fine. A level applies from its `minZoom`; each cell file holds the borders inside `box`. */
-  levels: { minZoom: number; cells: { file: string; box: Box }[] }[];
-};
-type TalukaCell = { borders: [number, number][][] };
 
-type LayerKey = "metro" | "metroBuilding" | "brts" | "industrial" | "waste" | "power" | "talukas";
-type Swatch = "line" | "faint-line" | "area";
+type LayerKey = "price" | "metro" | "metroBuilding" | "brts" | "industrial" | "waste" | "power";
+type Swatch = "line" | "faint-line" | "area" | "scale";
 
 const METRO_COLOR = "#2563eb";
 const BRTS_COLOR = "#0f766e";
 
 /** Every layer a visitor can switch, in the order the menu lists them. */
-const LAYERS: { key: LayerKey; label: string; group: "transport" | "watch" | "borders"; color: string; swatch: Swatch }[] = [
+const LAYERS: { key: LayerKey; label: string; group: (typeof GROUPS)[number]["key"]; color: string; swatch: Swatch }[] = [
+  // Its label names the visitor's area unit; see MapLayersPanel.
+  { key: "price", label: "Price per area", group: "prices", color: "#eab308", swatch: "scale" },
   { key: "metro", label: "Metro", group: "transport", color: METRO_COLOR, swatch: "line" },
   { key: "metroBuilding", label: "Metro being built", group: "transport", color: METRO_COLOR, swatch: "faint-line" },
   { key: "brts", label: "BRTS", group: "transport", color: BRTS_COLOR, swatch: "line" },
   { key: "industrial", label: "Industrial area", group: "watch", color: "#7c3aed", swatch: "area" },
   { key: "waste", label: "Landfill or waste site", group: "watch", color: "#a16207", swatch: "area" },
   { key: "power", label: "High-tension power line", group: "watch", color: "#dc2626", swatch: "line" },
-  // Fuchsia: unlike grey, it does not blend into the base map's own roads and boundaries.
-  { key: "talukas", label: "Talukas", group: "borders", color: "#c026d3", swatch: "line" },
 ];
 const COLOR = Object.fromEntries(LAYERS.map((l) => [l.key, l.color])) as Record<LayerKey, string>;
 const GROUPS = [
+  { key: "prices", label: "Prices" },
   { key: "transport", label: "Getting around" },
   { key: "watch", label: "Things to watch" },
-  { key: "borders", label: "Borders" },
 ] as const;
 
 const STORAGE_KEY = "niveshghar:map-layers";
+const PRICE_MODE_KEY = "niveshghar:price-mode";
+
+function readPriceMode(): PriceMode {
+  try {
+    return localStorage.getItem(PRICE_MODE_KEY) === "smooth" ? "smooth" : "grid";
+  } catch {
+    return "grid";
+  }
+}
 const STATION_COLOR = "#374151";
 /** Stations are noise when the whole state is in view. */
 const STATION_ZOOM = 12;
-/** Taluka names from district level in; across the whole state they would cover the map. */
-const TALUKA_LABEL_ZOOM = 9;
-
-/** The view grown by a quarter of its size each way, so borders just off screen are already there when panning. */
-function padded(b: Bounds): Bounds {
-  const h = (b.north - b.south) / 4;
-  const w = (b.east - b.west) / 4;
-  return { south: b.south - h, north: b.north + h, west: b.west - w, east: b.east + w };
-}
-const overlaps = (b: Bounds, [s, w, n, e]: Box) =>
-  s <= b.north && n >= b.south && w <= b.east && e >= b.west;
 
 function readLayers(): Set<LayerKey> {
   try {
@@ -93,68 +87,26 @@ async function getJson<T>(url: string): Promise<T> {
 }
 
 /**
- * Taluka borders and names. Only the cells in or near the view are fetched, at the detail the zoom needs: one small
- * file for the whole state when zoomed out, finer cells as the map zooms in. The coarse file stays drawn under a
- * finer level until all of that level's cells in view have arrived, so the borders never blink out.
- */
-function useTalukas(enabled: boolean, zoom: number, bounds: Bounds | null) {
-  const index = useQuery({
-    queryKey: ["map-layer", "talukas"],
-    queryFn: () => getJson<TalukaIndex>("/geo/talukas/index.json"),
-    enabled,
-    staleTime: Infinity,
-  });
-  const levels = enabled ? (index.data?.levels ?? []) : [];
-  const near = bounds ? padded(bounds) : null;
-  // Until the map reports its view, only the coarse file loads: otherwise the first render would fetch every cell.
-  const inView = (c: { box: Box }) => !!near && overlaps(near, c.box);
-  const level = levels.findLast((l) => zoom >= l.minZoom);
-  const coarse = levels[0];
-  const wanted = [...new Set([...(coarse?.cells ?? []), ...(level?.cells.filter(inView) ?? [])])];
-  const cells = useQueries({
-    queries: wanted.map((c) => ({
-      queryKey: ["map-layer", "talukas", c.file],
-      queryFn: () => getJson<TalukaCell>(`/geo/talukas/${c.file}`),
-      staleTime: Infinity,
-    })),
-  });
-  const loaded = new Map(wanted.flatMap((c, i) => (cells[i]?.data ? [[c.file, cells[i].data] as const] : [])));
-  const fineReady = !!level && level !== coarse && level.cells.filter(inView).every((c) => loaded.has(c.file));
-  const shown = fineReady ? level.cells.filter(inView) : (coarse?.cells ?? []);
-
-  const lines: MapLine[] = shown.flatMap((c) =>
-    (loaded.get(c.file)?.borders ?? []).map((path, i) => ({
-      id: `taluka-${c.file}-${i}`,
-      paths: [path],
-      color: COLOR.talukas,
-      faint: true,
-    })),
-  );
-  const labels: MapMarker[] =
-    enabled && index.data && zoom >= TALUKA_LABEL_ZOOM
-      ? index.data.talukas
-          .filter((t) => !!near && contains(near, t))
-          .map((t) => ({ id: `taluka:${t.id}`, lat: t.lat, lng: t.lng, color: COLOR.talukas, kind: "text" as const, label: t.name }))
-      : [];
-  return {
-    lines,
-    labels,
-    loading: enabled && (index.isFetching || cells.some((c) => c.isFetching)),
-    failed: enabled && (index.isError || cells.some((c) => c.isError)),
-  };
-}
-
-/**
  * The map's optional layers, each switched on or off by itself and remembered on this device. Each file is
  * fetched the first time one of its layers is turned on. On a Google map, Google's own transit layer draws the
  * open metro lines and stations; OpenStreetMap data adds what Google leaves out, and on OpenStreetMap draws it all.
  */
-export function useMapLayers(zoom: number, bounds: Bounds | null) {
+export function useMapLayers(zoom: number, bounds: Bounds | null, criteria: ProjectCriteria, browsing: boolean) {
   const [on, setOn] = useState(readLayers);
+  const [priceMode, setPriceModeState] = useState(readPriceMode);
+  const unit = useAreaUnit();
+  const price = usePriceLayer({ prices: on.has("price"), groups: browsing, mode: priceMode, zoom, bounds, criteria, unit });
+  const setPriceMode = (next: PriceMode) => {
+    setPriceModeState(next);
+    try {
+      localStorage.setItem(PRICE_MODE_KEY, next);
+    } catch {
+      // Private windows can refuse storage; the choice still holds for this visit.
+    }
+  };
   const google = useMapProvider() === "google";
   const needTransit = on.has("brts") || on.has("metroBuilding") || (on.has("metro") && !google);
   const needWatch = on.has("industrial") || on.has("waste") || on.has("power");
-  const needTalukas = on.has("talukas");
   const transit = useQuery({
     queryKey: ["map-layer", "transit"],
     queryFn: () => getJson<TransitFile>("/geo/transit.json"),
@@ -167,7 +119,6 @@ export function useMapLayers(zoom: number, bounds: Bounds | null) {
     enabled: needWatch,
     staleTime: Infinity,
   });
-  const talukas = useTalukas(needTalukas, zoom, bounds);
 
   const toggle = (key: LayerKey, next: boolean) => {
     const updated = new Set(on);
@@ -186,11 +137,12 @@ export function useMapLayers(zoom: number, bounds: Bounds | null) {
   const lineOn = (l: TransitFile["lines"][number]) =>
     l.kind === "brts" ? on.has("brts") : l.status === "construction" ? on.has("metroBuilding") : on.has("metro") && !google;
 
-  const areas: MapArea[] = (w?.areas ?? [])
-    .filter((a) => on.has(a.kind))
-    .map((a) => ({ id: a.id, rings: a.rings, color: COLOR[a.kind] }));
+  const areas: MapArea[] = [
+    // Prices first, so industrial and waste areas stay visible on top of them.
+    ...price.areas,
+    ...(w?.areas ?? []).filter((a) => on.has(a.kind)).map((a) => ({ id: a.id, rings: a.rings, color: COLOR[a.kind] })),
+  ];
   const lines: MapLine[] = [
-    ...talukas.lines,
     ...(w?.lines ?? []).filter(() => on.has("power")).map((l) => ({ id: `watch-${l.id}`, paths: l.paths, color: COLOR.power, faint: true })),
     // BRTS first, so metro lines draw on top where they share a road.
     ...(t?.lines ?? [])
@@ -217,12 +169,23 @@ export function useMapLayers(zoom: number, bounds: Bounds | null) {
     areas,
     lines,
     stations,
-    /** Area names, such as talukas, drawn as text. */
-    labels: talukas.labels,
+    /** The smooth price surface, as a picture over the map. */
+    overlay: price.overlay,
+    price: {
+      mode: priceMode,
+      setMode: setPriceMode,
+      scale: price.scale,
+      zoomedIn: price.zoomedIn,
+      unit,
+      tags: price.tags,
+      /** The price tags stand in for the map's grouped counts. */
+      grouping: price.grouping,
+      cellBounds: price.cellBounds,
+    },
     /** Google's own transit layer, on a Google map with Metro switched on. */
     googleTransit: google && on.has("metro"),
-    loading: (needTransit && transit.isFetching) || (needWatch && watch.isFetching) || talukas.loading,
-    failed: (needTransit && transit.isError) || (needWatch && watch.isError) || talukas.failed,
+    loading: (needTransit && transit.isFetching) || (needWatch && watch.isFetching) || price.loading,
+    failed: (needTransit && transit.isError) || (needWatch && watch.isError) || price.failed,
   };
 }
 
@@ -235,8 +198,9 @@ function SwatchMark({ color, swatch }: { color: string; swatch: Swatch }) {
           swatch === "line" && "h-1 rounded-full",
           swatch === "faint-line" && "h-0.5 rounded-full opacity-50",
           swatch === "area" && "h-3 border opacity-70",
+          swatch === "scale" && "h-3",
         )}
-        style={{ background: color, borderColor: color }}
+        style={swatch === "scale" ? { background: PRICE_GRADIENT } : { background: color, borderColor: color }}
       />
     </span>
   );
@@ -260,7 +224,8 @@ function readOpen() {
  * key. Open by default; the header folds it down to one row, and the count shows how many layers are on.
  */
 export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeof useMapLayers>; className?: string }) {
-  const { on, toggle, loading, failed } = layers;
+  const { on, toggle, loading, failed, price } = layers;
+  const short = AREA_UNIT_INFO[price.unit].short;
   const [open, setOpen] = useState(readOpen);
   const flip = () => {
     const next = !open;
@@ -273,7 +238,12 @@ export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeo
   };
 
   return (
-    <section aria-label="Map layers" className={cn("w-60 border bg-background text-xs shadow-md", className)}>
+    // Docked at the bottom on a desktop, so the list opens upward and the header stays where it was clicked.
+    // On a phone it is docked at the top and opens downward.
+    <section
+      aria-label="Map layers"
+      className={cn("flex w-60 flex-col-reverse border bg-background text-xs shadow-md max-md:flex-col", className)}
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -291,7 +261,7 @@ export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeo
         <ChevronDownIcon aria-hidden className={cn("size-4 transition-transform duration-200", open && "rotate-180")} />
       </button>
       {open && (
-        <div id="map-layers-list" className="flex flex-col border-t">
+        <div id="map-layers-list" className="flex max-h-[60vh] flex-col overflow-y-auto border-b max-md:border-t max-md:border-b-0">
           {GROUPS.map((g) => (
             <div key={g.key} role="group" aria-labelledby={`map-layers-${g.key}`} className="flex flex-col px-2.5 pt-2.5 pb-1.5">
               <p id={`map-layers-${g.key}`} className="pb-1 text-muted-foreground">
@@ -301,9 +271,10 @@ export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeo
                 <Label key={l.key} className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-normal">
                   <Checkbox checked={on.has(l.key)} onCheckedChange={(checked) => toggle(l.key, checked)} />
                   <SwatchMark color={l.color} swatch={l.swatch} />
-                  {l.label}
+                  {l.key === "price" ? `Price per ${short}` : l.label}
                 </Label>
               ))}
+              {g.key === "prices" && on.has("price") && <PriceKey price={price} short={short} />}
             </div>
           ))}
           {failed ? (
@@ -316,20 +287,52 @@ export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeo
               <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:underline">
                 OpenStreetMap contributors
               </a>
-              {on.has("talukas") && (
-                <>
-                  {" "}
-                  · Talukas:{" "}
-                  <a href="https://www.geoboundaries.org" target="_blank" rel="noreferrer" className="hover:underline">
-                    geoBoundaries
-                  </a>{" "}
-                  (2018)
-                </>
-              )}
             </p>
           )}
         </div>
       )}
     </section>
+  );
+}
+
+/** Under the price toggle: grid or smooth, and the colour key in the visitor's unit. */
+function PriceKey({ price, short }: { price: ReturnType<typeof useMapLayers>["price"]; short: string }) {
+  return (
+    <div className="flex flex-col gap-2 pt-1 pb-1.5 pl-6">
+      <div role="radiogroup" aria-label="Show prices as" className="flex border">
+        {PRICE_MODES.map((m) => (
+          <button
+            key={m.value}
+            type="button"
+            role="radio"
+            aria-checked={price.mode === m.value}
+            onClick={() => price.setMode(m.value)}
+            className={cn(
+              "h-7 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              price.mode === m.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
+            )}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      {price.zoomedIn ? (
+        <p className="text-[10px] text-muted-foreground">Zoom out to see area prices. Up close, each project shows its own.</p>
+      ) : price.scale ? (
+        <div className="flex flex-col gap-1">
+          <span aria-hidden className="h-2 w-full" style={{ background: PRICE_GRADIENT }} />
+          <div className="flex justify-between tabular-nums">
+            <span>₹{price.scale.low.toLocaleString("en-IN")}</span>
+            <span>₹{price.scale.mid.toLocaleString("en-IN")}</span>
+            <span>₹{price.scale.high.toLocaleString("en-IN")}</span>
+          </div>
+          <p className="text-[10px] leading-snug text-muted-foreground">
+            {`Each tag: median ₹ per ${short} · number of projects. ₹– where fewer than 3 have a price; projects with no or zero price are counted but not averaged. ${price.scale.count.toLocaleString("en-IN")} priced projects in view, with the map's filters. Estimated from filed prices, not sale prices.`}
+          </p>
+        </div>
+      ) : (
+        <p className="text-[10px] text-muted-foreground">Too few priced projects in view to compare.</p>
+      )}
+    </div>
   );
 }

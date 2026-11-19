@@ -14,6 +14,8 @@ import {
 
 import { cn } from "@niveshghar/ui/lib/utils";
 
+import { TYPE_MEANING } from "@niveshghar/api/rera/types";
+
 import { AREA_UNIT_INFO, colorForKey, inrCompact, TYPE_ORDER } from "./constants";
 import { BUDGET_STEPS, type FilterState, possessionYears, SIZE_STEPS } from "./filters";
 import TypeDot from "./type-dot";
@@ -161,11 +163,21 @@ export default function PropertyFilters({
       <fieldset className="flex flex-col gap-2 max-md:gap-0">
         <legend className="pb-1.5 text-xs font-medium">Project type</legend>
         {TYPE_ORDER.map((type) => (
-          <Label key={type} className="flex items-center gap-2 text-sm font-normal max-md:min-h-10">
-            <Checkbox checked={filters.types.includes(type)} onCheckedChange={(on) => toggleType(type, on === true)} />
-            <TypeDot color={colorForKey(type)} />
-            {type}
-            <span className="text-muted-foreground">{typeCounts.get(type) ?? 0}</span>
+          <Label key={type} className="flex items-start gap-2 py-1 text-sm font-normal max-md:min-h-10">
+            <Checkbox
+              className="mt-0.5"
+              checked={filters.types.includes(type)}
+              onCheckedChange={(on) => toggleType(type, on === true)}
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex items-center gap-2">
+                <TypeDot color={colorForKey(type)} />
+                {type}
+                <span className="text-muted-foreground">{typeCounts.get(type) ?? 0}</span>
+              </span>
+              {/* What the RERA term means, in plain words. */}
+              <span className="text-xs text-muted-foreground">{TYPE_MEANING[type]}</span>
+            </span>
           </Label>
         ))}
       </fieldset>

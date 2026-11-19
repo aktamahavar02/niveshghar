@@ -1,4 +1,5 @@
 "use client";
+import type { ProjectCriteria } from "@niveshghar/api/rera/types";
 import { cn } from "@niveshghar/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import { useMapProvider } from "@/components/map/provider";
 import type { Bounds, LatLng, MapCamera, MapMarker, SettledView } from "@/components/map/types";
 import { trpc } from "@/utils/trpc";
 
-import { colorFor, hasLocation, type InventoryMap, inrCompact, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
+import { colorFor, hasLocation, type InventoryMap, inrCompact, PIN_ZOOM, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
 import type { MapView } from "./map-state";
 import type { Place } from "./place-search";
 import { NearbyKey, nearbyMarkers } from "./nearby-markers";
@@ -20,7 +21,6 @@ import type { MapCluster, Property } from "./types";
 
 const AHMEDABAD: LatLng = { lat: 23.0225, lng: 72.5714 };
 const DEFAULT_ZOOM = 14;
-const PIN_ZOOM = 15;
 const MAX_PINS = 300;
 /** Project names show under pins from this zoom. */
 const LABEL_ZOOM = 16;
@@ -155,6 +155,10 @@ type Props = {
   /** Picked in the map's place search. */
   place: Place | null;
   onViewChange: (v: { zoom: number; bbox: Bounds }) => void;
+  /** The sidebar filters, so the price layer describes the same projects. */
+  criteria: ProjectCriteria;
+  /** The whole map with no search: the price layer's area tags can then stand in for the grouped counts. */
+  browsing: boolean;
   onMoved: (v: MapView) => void;
   onSelect: (p: MapPick) => void;
 };
@@ -174,6 +178,8 @@ export default function PropertyMap({
   focus,
   place,
   onViewChange,
+  criteria,
+  browsing,
   onMoved,
   onSelect,
 }: Props) {
@@ -186,7 +192,7 @@ export default function PropertyMap({
     bounds: null,
   });
 
-  const layers = useMapLayers(view.zoom, view.bounds);
+  const layers = useMapLayers(view.zoom, view.bounds, criteria, browsing);
   const google = useMapProvider() === "google";
   // Around the selected project: its nearest school, temple, metro, and anything worth knowing.
   const nearby = useQuery({
@@ -214,13 +220,23 @@ export default function PropertyMap({
     // Names only once pins show: zoomed out, they would pile on top of each other.
     label: kind === "pin" && view.zoom >= LABEL_ZOOM ? shortName(p.name) : undefined,
   });
+  /**
+   * While browsing, each area's tag (project count, plus its price with the Price layer on) replaces the dots and
+   * grouped counts, so turning prices on or off keeps the same groups in the same places. A search keeps its own
+   * results; if the grid has not loaded or has too many cells, the server's grouped counts show instead.
+   */
+  const priceGroups = browsing && layers.price.grouping;
   // Stations go first so projects draw over them.
   const markers: MapMarker[] = [
-    ...layers.labels, ...layers.stations,
+    ...layers.stations,
     ...places,
-    ...(view.zoom < PIN_ZOOM ? visible.map((p) => toMarker(p, "dot")) : pins.map((p) => toMarker(p, "pin"))),
+    ...(priceGroups
+      ? layers.price.tags
+      : view.zoom < PIN_ZOOM
+        ? visible.map((p) => toMarker(p, "dot"))
+        : pins.map((p) => toMarker(p, "pin"))),
   ];
-  for (const c of clusters) {
+  for (const c of priceGroups ? [] : clusters) {
     markers.push(
       c.projectId != null
         ? { id: String(c.projectId), lat: c.lat, lng: c.lng, color: colorFor(c.projectType), kind: "dot" }
@@ -238,7 +254,7 @@ export default function PropertyMap({
   });
 
   /** Into the group, framing just the projects it holds. */
-  const openCluster = (c: MapCluster) => {
+  const openCluster = (c: Pick<MapCluster, "bounds">) => {
     if (!camera) return;
     const current = camera.getView();
     const fit = fitView(c.bounds, camera.getSize(), 48, FOCUS_ZOOM);
@@ -249,6 +265,8 @@ export default function PropertyMap({
 
   const report = ({ zoom, bounds }: SettledView) => {
     setView({ zoom, bounds });
+    // The pointer is no longer where it was over the map, so the card it opened would point at nothing.
+    setHover(null);
     const r = (n: number) => Math.round(n * 1000) / 1000;
     onViewChange({
       zoom,
@@ -264,11 +282,17 @@ export default function PropertyMap({
         outlines={outlines}
         lines={layers.lines}
         areas={layers.areas}
+        overlay={layers.overlay}
         transit={layers.googleTransit}
         onReady={setCamera}
         onViewChange={report}
         onMoved={({ center, zoom }) => onMoved({ lat: center.lat, lng: center.lng, zoom })}
         onMarkerClick={(id) => {
+          const cell = layers.price.cellBounds.get(id);
+          if (cell) {
+            openCluster({ bounds: cell });
+            return;
+          }
           const cluster = id.startsWith(CLUSTER_PREFIX) ? clusterByKey.get(id.slice(CLUSTER_PREFIX.length)) : undefined;
           if (cluster) {
             openCluster(cluster);
@@ -304,7 +328,11 @@ export default function PropertyMap({
       </div>
       <FlyToPlace camera={camera} place={place} />
 
-      {hover && (
+      {/*
+        Only while its project is still drawn: zooming can swap a dot for an area tag under the pointer, and a
+        marker taken off the map never reports the pointer leaving it.
+      */}
+      {hover && markers.some((m) => m.id === String(hover.p.id) && (m.kind === "dot" || m.kind === "pin")) && (
         <div
           className="pointer-events-none absolute z-[1100] w-72 border max-md:hidden bg-popover p-3 text-popover-foreground shadow-lg"
           // Flips to the other side of the pointer near the right or bottom edge, so it stays on the map.

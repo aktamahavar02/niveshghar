@@ -33,6 +33,35 @@ const SORTS: { value: DeveloperSort; label: string }[] = [
   { value: "name", label: "Name A–Z" },
 ];
 
+/** "COMPETENT AUTHORITY/ GOVERNMENT" reads as "Government"; other types in sentence case, short acronyms kept. */
+function shortType(type: string | null) {
+  if (!type) return null;
+  if (/government/i.test(type)) return "Government";
+  return type
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w, i) =>
+      w.length <= 3 && /^[a-z]+$/.test(w) && !["of", "and"].includes(w)
+        ? w.toUpperCase()
+        : i === 0
+          ? w[0]!.toUpperCase() + w.slice(1)
+          : w,
+    )
+    .join(" ");
+}
+
+/** One figure in a row's stats: the number large, what it counts small beneath. Fixed width, so they line up. */
+function Stat({ value, label, children }: { value: string; label: string; children?: React.ReactNode }) {
+  return (
+    // dt must come first in the markup; reversed so the number shows on top.
+    <div className="flex w-24 flex-col-reverse gap-0.5 max-md:w-auto md:items-end">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      {children}
+      <dd className="text-base font-semibold tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
 function Row({
   d,
   picked,
@@ -46,29 +75,42 @@ function Row({
 }) {
   const booked = d.units > 0 ? Math.round((d.booked / d.units) * 100) : null;
   return (
-    <li className="relative flex items-start gap-3 border-b p-3 hover:bg-muted/50">
+    // Phones: name, then the figures beneath. Wider: the figures in columns on the right, lined up row to row.
+    <li className="relative grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-3 border-b p-3 hover:bg-muted/50 md:grid-cols-[auto_1fr_auto] md:px-4">
       <Checkbox
-        className="relative z-10 mt-1 max-md:size-5"
+        className="relative z-10 self-start max-md:mt-0.5 max-md:size-5 md:self-center"
         checked={picked}
         disabled={!picked && !canPick}
         onCheckedChange={(on) => onPick(on === true)}
         aria-label={`Compare ${d.name}`}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-1">
         {/* The whole row opens the profile; the checkbox sits above the link. */}
         <Link href={`/developers/${d.id}`} className="font-medium after:absolute after:inset-0 hover:underline">
           {d.name}
         </Link>
-        <span className="text-xs text-muted-foreground">
-          {[d.type, d.district].filter(Boolean).join(" · ") || "—"}
+        <span className="text-xs text-muted-foreground" title={d.type ?? undefined}>
+          {[shortType(d.type), d.district].filter(Boolean).join(" · ") || "—"}
         </span>
-        <span className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="secondary">{d.projects === 1 ? "1 project" : `${d.projects} projects`}</Badge>
-          {d.units > 0 && <Badge variant="outline">{`${d.units.toLocaleString("en-IN")} units · ${booked}% booked`}</Badge>}
-          {d.extended > 0 && <Badge variant="outline">{`${d.extended} extended`}</Badge>}
-          {d.late > 0 && <Badge variant="destructive">{`${d.late} past deadline`}</Badge>}
-        </span>
+        {/* Only what needs a closer look; a clean record shows nothing here. */}
+        {(d.late > 0 || d.extended > 0) && (
+          <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {d.late > 0 && <Badge variant="destructive">{`${d.late} past deadline`}</Badge>}
+            {d.extended > 0 && <Badge variant="outline">{`${d.extended} extended`}</Badge>}
+          </span>
+        )}
       </div>
+      <dl className="col-start-2 grid grid-cols-3 gap-4 md:col-start-3 md:flex md:gap-6">
+        <Stat value={d.projects.toLocaleString("en-IN")} label={d.projects === 1 ? "project" : "projects"} />
+        <Stat value={d.units > 0 ? d.units.toLocaleString("en-IN") : "—"} label="units" />
+        <Stat value={booked != null ? `${booked}%` : "—"} label="booked">
+          {booked != null && (
+            <span aria-hidden className="h-1 w-full bg-muted md:w-16">
+              <span className="block h-full bg-primary" style={{ width: `${booked}%` }} />
+            </span>
+          )}
+        </Stat>
+      </dl>
     </li>
   );
 }

@@ -23,7 +23,7 @@ Features for people looking for a property, in build order.
 | 15 | What's near a project | Around a selected project, mark the nearest school, hospital, temple or Jain derasar, metro or BRTS stop and mall, with distances | 11 | In progress | | 2026-11-14 | | |
 | 16 | Things to watch nearby | A map layer of industrial estates (GIDC), rubbish dumps (such as Pirana) and high-tension power lines | OpenStreetMap download | In progress | | 2026-11-14 | | |
 | 17 | Reported waterlogging | Dated points from AMC, VMC and SMC statements and news, each with its source; Vadodara and Ahmedabad first | Manual collection and geocoding | Not started | | | | |
-| 18 | Taluka and ward borders | Taluka borders and names as a map layer (`pnpm fetch:talukas`); AMC, SMC and VMC wards after the 2025 delimitation maps are digitised | None for talukas | In progress | | 2026-11-14 | | |
+| 18 | Ward borders | AMC, SMC and VMC wards after the 2025 delimitation maps are digitised. Talukas need no layer: the OpenStreetMap base map draws their borders and names (a geoBoundaries 2018 layer was removed on 2026-11-20 as inaccurate and missing newer talukas) | Digitised ward maps | Not started | | | | |
 | 19 | TP scheme borders and status | Sanctioned or draft TP scheme around a project, from the state TP WebGIS | Written permission from TPVD | Blocked | | | | |
 | 20 | Colour markers by risk | Colour map markers by health check, delay (built vs time used) or % booked, with a possession-year filter | 6 | Not started | | | | |
 
@@ -33,7 +33,6 @@ Features for people looking for a property, in build order.
 - **What Gujarat buyers check in an area** (from builder and listing-site guides plus local knowledge, not a survey; November 2026): school, hospital, temple or derasar, metro/BRTS/AMTS, access to SG Highway or SP Ring Road, flood history, water supply (Narmada line or borewell), TP scheme status, and nuisances such as industry, dumps and power lines. Builds 13 to 19 cover these on the map.
 - **Map data sources and licences** (checked November 2026):
   - Transit: OpenStreetMap (ODbL); keep the "© OpenStreetMap contributors" credit.
-  - Talukas: geoBoundaries IND ADM3 (ODbL, 2018, misses newer talukas such as the 2020 split of Ahmedabad City); keep the "geoBoundaries" credit.
   - AMC wards: datameet (CC BY-SA, 2016, out of date after the 2025 delimitation).
   - TP schemes: state TP WebGIS at `tpvd.openprp.in`; reuse needs permission by email to `info-tpvd@gujarat.gov.in`. Meanwhile, AMC publishes TP sheets as vector PDFs that can be traced by hand.
   - Flood: no open flood map for Gujarat. Do not use Bhuvan or NRSC maps: their terms forbid redistribution. Sentinel-1 satellite images are free and could give flood extents later.

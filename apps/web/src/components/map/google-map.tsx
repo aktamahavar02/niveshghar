@@ -65,7 +65,15 @@ function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOpti
   const circle = google.maps.SymbolPath.CIRCLE;
   switch (feature.getProperty("kind") as MapMarker["kind"] | "outline" | "line" | "area") {
     case "area":
-      return { clickable: false, fillColor: color, fillOpacity: 0.18, strokeColor: color, strokeWeight: 1, strokeOpacity: 0.6, zIndex: 0 };
+      return {
+        clickable: false,
+        fillColor: color,
+        fillOpacity: (feature.getProperty("fill") as number | undefined) ?? 0.18,
+        strokeColor: color,
+        strokeWeight: feature.getProperty("stroke") === false ? 0 : 1,
+        strokeOpacity: 0.6,
+        zIndex: 0,
+      };
     case "line": {
       const faint = feature.getProperty("faint") as boolean;
       return { clickable: false, strokeColor: color, strokeWeight: faint ? 3 : 5, strokeOpacity: faint ? 0.45 : 0.85, zIndex: 0 };
@@ -75,6 +83,14 @@ function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOpti
         zIndex: 1,
         title: feature.getProperty("title") as string,
         icon: { path: circle, scale: 6, fillColor: color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
+      };
+    case "tag":
+      return {
+        zIndex: 3,
+        title: feature.getProperty("title") as string,
+        // An invisible circle under the pill: Google only takes clicks on a marker's icon, not its label.
+        icon: { path: circle, scale: 14, fillOpacity: 0, strokeOpacity: 0 },
+        label: { text: feature.getProperty("label") as string, className: "map-price-tag", color: "#111827", fontSize: "11px", fontWeight: "600" },
       };
     case "text":
       return {
@@ -99,17 +115,12 @@ function styleFor(feature: google.maps.Data.Feature): google.maps.Data.StyleOpti
       return { fillColor: color, fillOpacity: 0.35, strokeColor: color, strokeWeight: 2, zIndex: 1 };
     case "cluster": {
       const count = feature.getProperty("count") as number;
+      // The same white tag as the area tags, so a group looks the same either way. The invisible circle under
+      // it is what takes the click: Google ignores clicks on a marker's label.
       return {
         zIndex: 3,
-        icon: {
-          path: circle,
-          scale: clusterRadius(count),
-          fillColor: color,
-          fillOpacity: 0.9,
-          strokeColor: "#fff",
-          strokeWeight: 2,
-        },
-        label: { text: clusterLabel(count), color: "#fff", fontSize: "11px", fontWeight: "600" },
+        icon: { path: circle, scale: clusterRadius(count), fillOpacity: 0, strokeOpacity: 0 },
+        label: { text: clusterLabel(count), className: "map-price-tag", color: "#111827", fontSize: "11px", fontWeight: "600" },
       };
     }
     case "dot":
@@ -253,12 +264,12 @@ function wantedFeatures(
   for (const a of areas) {
     const id = `area:${a.id}`;
     features.set(id, {
-      signature: `${a.color},${a.rings.length}`,
+      signature: `${a.color},${a.rings.length},${a.fill ?? ""},${a.stroke ?? ""}`,
       build: () => ({
         id,
         // Each ring is its own polygon: these are separate patches, not one shape with holes.
         geometry: new google.maps.Data.MultiPolygon(a.rings.map((r) => [r.map(([lat, lng]) => ({ lat, lng }))])),
-        properties: { kind: "area", color: a.color },
+        properties: { kind: "area", color: a.color, fill: a.fill, stroke: a.stroke },
       }),
     });
   }
@@ -299,7 +310,7 @@ function wantedFeatures(
 }
 
 export default function GoogleMap(props: MapCanvasProps) {
-  const { markers, outlines = [], lines = [], areas = [], transit = false } = props;
+  const { markers, outlines = [], lines = [], areas = [], overlay, transit = false } = props;
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [failed, setFailed] = useState(false);
@@ -427,6 +438,22 @@ export default function GoogleMap(props: MapCanvasProps) {
       shown.current.set(id, signature);
     }
   }, [map, markers, outlines, lines, areas]);
+
+  // A picture over the map, such as the smooth price surface: replaced whenever the picture or its box changes.
+  const overlayKey = overlay ? `${overlay.url}|${overlay.opacity}` : "";
+  useEffect(() => {
+    if (!map || !overlay) return;
+    const { south, north, west, east } = overlay.bounds;
+    const ground = new google.maps.GroundOverlay(
+      overlay.url,
+      { south, north, west, east },
+      { clickable: false, opacity: overlay.opacity },
+    );
+    ground.setMap(map);
+    return () => ground.setMap(null);
+    // The key stands for the overlay's contents, so a new object with the same picture does not redraw it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, overlayKey]);
 
   // Google's own transit layer: made once, then put on or taken off the map.
   const transitLayer = useRef<google.maps.TransitLayer | null>(null);

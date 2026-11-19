@@ -111,3 +111,20 @@
     line-height: 40px;
   }
 }
+
+/* A price on the map's price layer: a small white pill, readable over any colour without hiding much. */
+.map-price-tag {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
+  color: #111827;
+  font: 600 11px/1.4 ui-sans-serif, system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.map-price-tag:hover {
+  box-shadow: 0 0 0 1.5px #111827;
+}

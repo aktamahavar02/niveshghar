@@ -88,7 +88,7 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
                       const cell = byKey.get(key)!;
                       return (
                         <td key={developers[c]!.id} className="p-3 max-md:p-2">
-                          <span className={cn("text-sm font-semibold tabular-nums", cell.warn && "text-destructive")}>
+                          <span className={cn("text-sm font-semibold tabular-nums", cell.warn && "text-destructive", cell.good && "text-success")}>
                             {cell.value ?? "—"}
                           </span>
                           <p className="text-xs text-muted-foreground">{cell.detail}</p>

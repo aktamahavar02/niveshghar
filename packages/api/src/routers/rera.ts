@@ -14,7 +14,9 @@ import {
 import {
   countFlagged,
   readBasic,
+  readAreaPrice,
   readMapData,
+  readPriceGrid,
   readProjectList,
   readSavedIds,
   readSavedProjects,
@@ -69,6 +71,14 @@ export const reraRouter = router({
       ]);
       return { ...data, flagged };
     }),
+
+  /** The map's price layer: median ₹ per m² per grid cell in the view, with the same filters as `search`. */
+  priceGrid: publicProcedure
+    .input(searchInput.pick({ zoom: true, criteria: true }).extend({ bbox: searchInput.shape.bbox.unwrap() }))
+    .query(({ input }) => readPriceGrid(input)),
+
+  /** A project's price against the median of similar projects around it, for its page. */
+  areaPrice: publicProcedure.input(projectId).query(({ input }) => readAreaPrice(input.id)),
 
   /** One page of the sidebar list, sorted on the server. Same scope and filters as `search`. */
   list: publicProcedure

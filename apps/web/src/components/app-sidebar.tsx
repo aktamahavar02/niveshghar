@@ -4,16 +4,17 @@ import { Button, buttonVariants } from "@niveshghar/ui/components/button";
 import { cn } from "@niveshghar/ui/lib/utils";
 import {
   BellIcon,
-  BookmarkIcon,
-  Building2Icon,
+  BookmarkSimpleIcon,
+  BuildingsIcon,
   CalculatorIcon,
-  ChevronsLeftIcon,
-  ChevronsRightIcon,
-  GitCompareIcon,
-  MapIcon,
-  ScaleIcon,
-  SearchIcon,
-} from "lucide-react";
+  GitDiffIcon,
+  type Icon,
+  MagnifyingGlassIcon,
+  MapTrifoldIcon,
+  ScalesIcon,
+} from "@phosphor-icons/react";
+import { ChevronsLeftIcon, ChevronsRightIcon } from "lucide-react";
+import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -25,18 +26,25 @@ import UserMenu from "./user-menu";
 
 const STORAGE_KEY = "niveshghar:app-sidebar-collapsed";
 
-export const NAV = [
-  { href: "/search", label: "Search", icon: SearchIcon },
-  { href: "/map", label: "Map", icon: MapIcon },
-  { href: "/saved", label: "Saved", icon: BookmarkIcon },
-  { href: "/compare", label: "Compare", icon: GitCompareIcon },
-] as const;
+/**
+ * Nav icons come from Phosphor rather than Lucide, because Phosphor has a filled version of each: the current
+ * page's icon is drawn filled (`navWeight`), the others as outlines.
+ */
+export const NAV: readonly { href: Route; label: string; icon: Icon }[] = [
+  { href: "/search", label: "Search", icon: MagnifyingGlassIcon },
+  { href: "/map", label: "Map", icon: MapTrifoldIcon },
+  { href: "/saved", label: "Saved", icon: BookmarkSimpleIcon },
+  { href: "/compare", label: "Compare", icon: GitDiffIcon },
+];
 
 /** Sidebar only: the phone's tab bar has room for five, so these sit in its Account menu instead. */
-export const MORE_NAV = [
-  { href: "/developers", label: "Developers", icon: Building2Icon },
+export const MORE_NAV: readonly { href: Route; label: string; icon: Icon }[] = [
+  { href: "/developers", label: "Developers", icon: BuildingsIcon },
   { href: "/calculator", label: "Cost calculator", icon: CalculatorIcon },
-] as const;
+];
+
+/** Filled for the current page, outlined otherwise. */
+export const navWeight = (active: boolean) => (active ? "fill" : "regular");
 
 export const isNavActive = (href: string, pathname: string) =>
   href === "/search" ? pathname.startsWith("/search") || pathname.startsWith("/projects") : pathname.startsWith(href);
@@ -46,7 +54,7 @@ export const isLanding = (pathname: string) => pathname === "/";
 
 /** From the README roadmap. Shown disabled until they exist. */
 const COMING_SOON = [
-  { label: "Legal cases", icon: ScaleIcon },
+  { label: "Legal cases", icon: ScalesIcon },
   { label: "Alerts", icon: BellIcon },
 ];
 
@@ -118,7 +126,7 @@ export default function AppSidebar() {
                 className: collapsed ? "self-center" : "justify-start",
               })}
             >
-              <Icon data-icon={collapsed ? undefined : "inline-start"} />
+              <Icon weight={navWeight(active)} data-icon={collapsed ? undefined : "inline-start"} />
               {!collapsed && label}
               {!collapsed && href === "/compare" && comparing > 0 && (
                 <Badge variant="secondary" className="ml-auto">

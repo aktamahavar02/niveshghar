@@ -100,7 +100,7 @@ export function flightPath(from: CameraView, to: CameraView, size: MapSize): (t:
 }
 
 /** Bubble radius in pixels: bigger for more projects, within limits that stay readable. */
-export const clusterRadius = (count: number) => Math.min(26, 13 + Math.log10(count) * 4);
+export const clusterRadius = (count: number) => Math.min(20, 11 + Math.log10(count) * 3.5);
 
 /** "1.2k" rather than "1234", so a label fits its bubble. */
 export const clusterLabel = (count: number) => (count >= 1000 ? `${Math.round(count / 100) / 10}k` : String(count));

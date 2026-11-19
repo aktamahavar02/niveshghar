@@ -341,6 +341,8 @@ export default function PropertyExplorer({
           }
           savedView={() => readSlot(scope).view}
           onViewChange={setView}
+          criteria={toCriteria(filters, unit)}
+          browsing={browsing}
           onMoved={(v) => patchSlot(scope, { view: v })}
           inventory={inventory}
           selected={selected}

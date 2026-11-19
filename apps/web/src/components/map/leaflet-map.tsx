@@ -5,6 +5,7 @@ import L from "leaflet";
 import { useEffect, useRef } from "react";
 import {
   CircleMarker,
+  ImageOverlay,
   MapContainer,
   Marker,
   Polygon,
@@ -16,7 +17,7 @@ import {
   ZoomControl,
 } from "react-leaflet";
 
-import { clusterLabel, clusterRadius } from "./geo";
+import { clusterLabel } from "./geo";
 import type { MapCamera, MapCanvasProps, MapMarker, SettledView } from "./types";
 import { MY_LOCATION_COLOR } from "./types";
 
@@ -37,16 +38,14 @@ function pinIcon(color: string) {
   return icon;
 }
 
+/** A grouped count, drawn as the same white tag as the area tags, so a group looks the same either way. */
 function clusterIcon(m: MapMarker) {
-  const count = m.count ?? 0;
-  const size = Math.round(clusterRadius(count) * 2);
-  return L.divIcon({
-    className: "",
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${m.color};border:2px solid #fff;color:#fff;font:600 11px/1 sans-serif;display:flex;align-items:center;justify-content:center;box-sizing:border-box">${clusterLabel(count)}</div>`,
-  });
+  return L.divIcon({ className: "", iconSize: [0, 0], html: `<span class="map-price-tag">${clusterLabel(m.count ?? 0)}</span>` });
 }
+
+/** A label on a pill, centred on its spot whatever its width. */
+const tagIcon = (label: string) =>
+  L.divIcon({ className: "", iconSize: [0, 0], html: `<span class="map-price-tag">${label}</span>` });
 
 const settled = (map: L.Map): SettledView => {
   const c = map.getCenter();
@@ -149,6 +148,8 @@ function Spot({ m, latest }: { m: MapMarker; latest: React.RefObject<MapCanvasPr
           {m.title && <Tooltip>{m.title}</Tooltip>}
         </CircleMarker>
       );
+    case "tag":
+      return <Marker position={center} icon={tagIcon(m.label ?? "")} title={m.title} eventHandlers={{ click: handlers.click }} />;
     case "text":
       return (
         <CircleMarker center={center} radius={0} interactive={false} pathOptions={{ stroke: false, fill: false }}>
@@ -170,7 +171,7 @@ function Spot({ m, latest }: { m: MapMarker; latest: React.RefObject<MapCanvasPr
 }
 
 export default function LeafletMap(props: MapCanvasProps) {
-  const { start, markers, outlines = [], lines = [], areas = [], scrollZoom = true } = props;
+  const { start, markers, outlines = [], lines = [], areas = [], overlay, scrollZoom = true } = props;
   // Handlers change every render, but the map's own listeners are set once.
   const latest = useRef(props);
   useEffect(() => {
@@ -202,9 +203,29 @@ export default function LeafletMap(props: MapCanvasProps) {
           // Wrapped once more so Leaflet draws separate patches, not one outer ring with the rest as holes.
           positions={a.rings.map((r) => [r])}
           interactive={false}
-          pathOptions={{ color: a.color, weight: 1, opacity: 0.6, fillColor: a.color, fillOpacity: 0.18 }}
+          pathOptions={{
+            color: a.color,
+            weight: 1,
+            opacity: 0.6,
+            stroke: a.stroke !== false,
+            fillColor: a.color,
+            fillOpacity: a.fill ?? 0.18,
+          }}
         />
       ))}
+      {overlay && (
+        <ImageOverlay
+          // A new picture is a new overlay: Leaflet does not swap the image of one in place.
+          key={overlay.url}
+          url={overlay.url}
+          bounds={[
+            [overlay.bounds.south, overlay.bounds.west],
+            [overlay.bounds.north, overlay.bounds.east],
+          ]}
+          opacity={overlay.opacity}
+          interactive={false}
+        />
+      )}
       {lines.map((l) => (
         <Polyline
           key={l.id}

@@ -91,6 +91,7 @@ import CostCard, { CostPreview } from "./cost-card";
 import HealthCard from "./health-card";
 import SaveButton from "./save-button";
 import TypeDot from "./type-dot";
+import type { AreaUnit } from "@niveshghar/api/preferences";
 import { useAreaUnit } from "./use-area-unit";
 import type { Inventory, ProjectBasic, Property } from "./types";
 
@@ -458,6 +459,36 @@ function Fact({
   );
 }
 
+/** Within this share of the median, a price reads as "about the same" rather than cheaper or dearer. */
+const AREA_PRICE_SAME = 0.05;
+
+/**
+ * The project's ₹ per area against the median of projects of the same type around it: green when cheaper, red
+ * when dearer, as on the map's price layer. Both sides are estimates from filed ranges.
+ */
+function AreaPriceBadge({ id, perSqm, unit }: { id: number; perSqm: number; unit: AreaUnit }) {
+  const q = useQuery({ ...trpc.rera.areaPrice.queryOptions({ id }), staleTime: 30 * 60_000 });
+  const area = q.data;
+  if (!area) return null;
+  const diff = (perSqm - area.medianPerSqm) / area.medianPerSqm;
+  const pct = Math.round(Math.abs(diff) * 100);
+  const { perSqm: factor, short } = AREA_UNIT_INFO[unit];
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {Math.abs(diff) < AREA_PRICE_SAME ? (
+        <Badge variant="outline">About the area median</Badge>
+      ) : diff < 0 ? (
+        <Badge variant="success">{`${pct}% below area median`}</Badge>
+      ) : (
+        <Badge variant="destructive">{`${pct}% above area median`}</Badge>
+      )}
+      <span className="text-xs text-muted-foreground">
+        {`Median ₹${Math.round(area.medianPerSqm / factor).toLocaleString("en-IN")}/${short} of ${area.count} similar projects within ${area.radiusKm} km`}
+      </span>
+    </span>
+  );
+}
+
 /** The six numbers a buyer checks first. */
 function KeyFacts({ basic }: { basic: ProjectBasic }) {
   const unit = useAreaUnit();
@@ -496,6 +527,11 @@ function KeyFacts({ basic }: { basic: ProjectBasic }) {
               perArea != null
                 ? `≈ ₹${perArea.toLocaleString("en-IN")}/${short} (estimate)`
                 : undefined
+            }
+            badge={
+              perArea != null ? (
+                <AreaPriceBadge id={p.id} perSqm={pricePerArea(p, "sqm")!} unit={unit} />
+              ) : undefined
             }
           />
           <Fact label="Unit size" value={size} />

@@ -1,5 +1,4 @@
 "use client";
-import { Badge } from "@niveshghar/ui/components/badge";
 import { Button } from "@niveshghar/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@niveshghar/ui/components/card";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
@@ -9,7 +8,7 @@ import Link from "next/link";
 
 import { trpc } from "@/utils/trpc";
 
-import { recordRows } from "./developer-record";
+import { RecordBadge, recordRows } from "./developer-record";
 
 /** On a project's page: how this developer's other RERA projects have gone, with a link to the full profile. */
 export default function TrackRecordCard({ promoterId, className }: { promoterId: number; className?: string }) {
@@ -35,7 +34,7 @@ export default function TrackRecordCard({ promoterId, className }: { promoterId:
                 <dt className="text-xs text-muted-foreground">{r.label}</dt>
                 <dd className="flex items-center gap-1.5 text-sm font-semibold tabular-nums">
                   {r.value}
-                  {r.warn && <Badge variant="destructive">Check</Badge>}
+                  <RecordBadge row={r} />
                 </dd>
                 <dd className="text-xs text-muted-foreground">{r.detail}</dd>
               </div>

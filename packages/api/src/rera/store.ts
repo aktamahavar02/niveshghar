@@ -12,6 +12,8 @@ import type {
   ListSort,
   MapCluster,
   MapProject,
+  AreaPrice,
+  PriceGrid,
   ProjectCriteria,
   Professional,
   ProjectListPage,
@@ -30,6 +32,7 @@ import {
   MAX_RATE_PER_SQM,
   MIN_RATE_PER_SQM,
   OTHER_TYPE,
+  PRICE_MIN_PROJECTS,
   RECENT_FROM,
 } from "./types";
 
@@ -392,6 +395,11 @@ const bboxWhere = (b: Bounds) =>
   sql`p.lat between ${b.south} and ${b.north} and p.lng between ${b.west} and ${b.east}`;
 
 const LOCATED = sql`(p.bad_coordinates = false and p.lat is not null and p.lng is not null)`;
+/** Estimated ₹ per m²: mid unit cost over mid unit area, the same as `pricePerArea` in format.ts. */
+const RATE = sql`((p.cost_low + p.cost_high) / (p.area_low_m2 + p.area_high_m2))`;
+/** All four ranges filed, and the estimate inside believable limits. */
+const HAS_RATE = sql`(p.cost_low > 0 and p.cost_high > 0 and p.area_low_m2 > 0 and p.area_high_m2 > 0
+  and ${RATE} between ${MIN_RATE_PER_SQM} and ${MAX_RATE_PER_SQM})`;
 const TYPE_KEY = sql`(case when p.project_type in (${sql.join(
   KNOWN_TYPES.map((k) => sql`${k}`),
   sql`, `,
@@ -594,7 +602,7 @@ export const LIST_PAGE_SIZE = 50;
 /** ORDER BY for the sidebar. Projects without the sort value always go last. */
 function listOrder(sort: ListSort, rank: SQL | null): SQL {
   const dir = sort.endsWith("asc") ? sql`asc` : sql`desc`;
-  const rate = sql`((p.cost_low + p.cost_high) / (p.area_low_m2 + p.area_high_m2))`;
+  const rate = RATE;
   switch (sort) {
     case "relevance":
       return rank ? sql`${rank} desc, p.id` : sql`p.id`;
@@ -1388,4 +1396,100 @@ export async function projectsNeedingNearby(opts: {
     lat: Number(r.lat),
     lng: Number(r.lng),
   }));
+}
+
+/** Grid cells per 256px map tile: about 85px squares at any zoom, room for a price tag and the map under it. */
+const PRICE_CELLS_PER_TILE = 3;
+
+/**
+ * The map's price layer for the view: projects binned into a fixed grid (so cells do not jump as the map pans),
+ * the median rate per cell, and the spread across the view for the colour scale. The sidebar filters apply, so a
+ * buyer looking at flats only sees flat prices.
+ */
+export async function readPriceGrid(input: {
+  bbox: Bounds;
+  zoom: number;
+  criteria: ProjectCriteria;
+}): Promise<PriceGrid> {
+  const zoom = Math.min(16, Math.max(6, Math.round(input.zoom)));
+  const size = 360 / 2 ** zoom / PRICE_CELLS_PER_TILE;
+  const b = input.bbox;
+  // One cell more on each side, so cells cut by the screen's edge still count all their projects.
+  const padded = { south: b.south - size, north: b.north + size, west: b.west - size, east: b.east + size };
+  const matching = sql`${LOCATED} and ${filterWhere(input.criteria)}`;
+  const where = sql`${matching} and ${HAS_RATE}`;
+  const [cells, scale] = await Promise.all([
+    // Every matching project is counted, since the cells stand in for the map's grouped counts; only the priced
+    // ones go into the median.
+    db.execute(sql`
+      select floor(p.lat / ${size})::int as j, floor(p.lng / ${size})::int as i,
+             count(*)::int as n,
+             count(*) filter (where ${HAS_RATE})::int as priced,
+             percentile_cont(0.5) within group (order by ${RATE}) filter (where ${HAS_RATE}) as median,
+             avg(p.lat) as lat, avg(p.lng) as lng
+      from project p
+      ${LATEST_INVENTORY}
+      where ${matching} and ${bboxWhere(padded)}
+      group by 1, 2`),
+    db.execute(sql`
+      select count(*)::int as n,
+             percentile_cont(array[0.1, 0.5, 0.9]) within group (order by ${RATE}) as q
+      from project p
+      ${LATEST_INVENTORY}
+      where ${where} and ${bboxWhere(b)}`),
+  ]);
+  const s = scale.rows[0] as { n: number; q: number[] | null } | undefined;
+  return {
+    size,
+    cells: (cells.rows as Record<string, any>[]).map((r) => ({
+      south: Number(r.j) * size,
+      west: Number(r.i) * size,
+      lat: Number(r.lat),
+      lng: Number(r.lng),
+      count: Number(r.n),
+      priced: Number(r.priced),
+      medianPerSqm: Number(r.priced) >= PRICE_MIN_PROJECTS ? Math.round(Number(r.median)) : null,
+    })),
+    scale:
+      s && s.q && s.n >= PRICE_MIN_PROJECTS
+        ? { low: Math.round(s.q[0]!), mid: Math.round(s.q[1]!), high: Math.round(s.q[2]!), count: s.n }
+        : null,
+  };
+}
+
+/** Rings to look in, nearest first: the first with enough projects of the same type is used. */
+const AREA_PRICE_RADII_KM = [2, 5] as const;
+
+/**
+ * The median rate of projects of the same type around this one, excluding itself: within 2 km, or 5 km when
+ * 2 km holds too few. Null when the project has no rate or no location, or the area has too few to compare.
+ */
+export async function readAreaPrice(projectId: number): Promise<AreaPrice | null> {
+  // Distance in km on a flat approximation, fine at these distances.
+  const km = sql`sqrt(power((p.lat - me.lat) * 111.32, 2) + power((p.lng - me.lng) * 111.32 * cos(radians(me.lat)), 2))`;
+  const res = await db.execute(sql`
+    with me as (
+      select p.lat, p.lng, p.project_type from project p where p.id = ${projectId} and ${LOCATED} and ${HAS_RATE}
+    )
+    select ${sql.join(
+      AREA_PRICE_RADII_KM.map(
+        (r) => sql`count(*) filter (where ${km} <= ${r})::int as n_${sql.raw(String(r))},
+          percentile_cont(0.5) within group (order by ${RATE}) filter (where ${km} <= ${r}) as m_${sql.raw(String(r))}`,
+      ),
+      sql`, `,
+    )}
+    from project p, me
+    where p.id <> ${projectId} and ${LOCATED} and ${HAS_RATE}
+      and p.project_type is not distinct from me.project_type
+      and p.lat between me.lat - 0.05 and me.lat + 0.05
+      and p.lng between me.lng - 0.06 and me.lng + 0.06`);
+  const r = res.rows[0] as Record<string, any> | undefined;
+  if (!r) return null;
+  for (const radius of AREA_PRICE_RADII_KM) {
+    const count = Number(r[`n_${radius}`] ?? 0);
+    if (count >= PRICE_MIN_PROJECTS) {
+      return { medianPerSqm: Math.round(Number(r[`m_${radius}`])), count, radiusKm: radius };
+    }
+  }
+  return null;
 }

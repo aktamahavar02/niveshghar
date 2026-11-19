@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@niveshghar/ui/components/dropdown-menu";
 import { cn } from "@niveshghar/ui/lib/utils";
+import { UserCircleIcon } from "@phosphor-icons/react";
 import { CircleUserIcon, LogInIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -18,7 +19,7 @@ import { useTheme } from "next-themes";
 import { authClient } from "@/lib/auth-client";
 import { loginHref } from "@/lib/login-redirect";
 
-import { isLanding, isNavActive, MORE_NAV, NAV } from "./app-sidebar";
+import { isLanding, isNavActive, MORE_NAV, NAV, navWeight } from "./app-sidebar";
 import { useCompareList } from "./properties/compare-list";
 import UserAvatar from "./user-avatar";
 import { useSignOut } from "./user-menu";
@@ -50,7 +51,7 @@ export default function MobileNav() {
         return (
           <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cn(TAB, tone(active))}>
             <span className="relative">
-              <Icon aria-hidden />
+              <Icon aria-hidden weight={navWeight(active)} />
               {href === "/compare" && comparing > 0 && (
                 <span className="absolute -top-1.5 -right-2.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground">
                   {comparing}
@@ -65,7 +66,7 @@ export default function MobileNav() {
 
       <DropdownMenu>
         <DropdownMenuTrigger className={cn(TAB, tone(accountActive))}>
-          {user ? <UserAvatar name={user.name} image={user.image} className="size-5 rounded-sm text-[9px]" /> : <CircleUserIcon aria-hidden />}
+          {user ? <UserAvatar name={user.name} image={user.image} className="size-5 rounded-sm text-[9px]" /> : <UserCircleIcon aria-hidden weight={navWeight(accountActive)} />}
           Account
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" className="w-64 bg-card [&_[role^=menuitem]]:min-h-10">

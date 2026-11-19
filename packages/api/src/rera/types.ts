@@ -58,6 +58,15 @@ export const KNOWN_TYPES = [
   "Plotted Development",
 ] as const;
 export const OTHER_TYPE = "Other";
+
+/** Each project type in a buyer's words, shown wherever types are picked. */
+export const TYPE_MEANING: Record<string, string> = {
+  "Residential/Group Housing": "Flats, apartments or houses to live in",
+  "Mixed Development": "Homes and shops or offices in one project",
+  Commercial: "Shops, offices or showrooms, not homes",
+  "Plotted Development": "Land plots to build your own house on",
+  [OTHER_TYPE]: "Any other type filed with RERA",
+};
 export const typeKey = (projectType: string | null) =>
   projectType && (KNOWN_TYPES as readonly string[]).includes(projectType)
     ? projectType
@@ -410,4 +419,45 @@ export type ProjectDetail = {
   units: UnitRow[];
   /** GujRERA file ids: cover image first, then per-block site photos. */
   photos: string[];
+};
+
+/**
+ * The map's price layer: the projects in each square of a grid laid over the view, counted, with the median
+ * estimated ₹ per m² once at least `PRICE_MIN_PROJECTS` of them are priced, so one listing never colours an area.
+ * Estimates from filed cost and area ranges (see `pricePerArea`), not sale prices.
+ */
+export const PRICE_MIN_PROJECTS = 3;
+
+export type PriceCell = {
+  /** The cell's south-west corner; it is `size` degrees on each side. */
+  south: number;
+  west: number;
+  /** The average position of the projects in it: where its tag goes, and where a smooth surface puts its value. */
+  lat: number;
+  lng: number;
+  /** Every project in it that matches the filters, priced or not. */
+  count: number;
+  /**
+   * How many of them have a usable price: cost and area both filed and above zero, and the rate believable.
+   * Projects with a zero or missing price are counted above but never pull the median down.
+   */
+  priced: number;
+  /** Null when fewer than `PRICE_MIN_PROJECTS` of them are priced. */
+  medianPerSqm: number | null;
+};
+
+export type PriceGrid = {
+  /** Cell side, in degrees. */
+  size: number;
+  cells: PriceCell[];
+  /** Across every priced project in view: the colour scale runs from `low` (green) through `mid` to `high` (red). */
+  scale: { low: number; mid: number; high: number; count: number } | null;
+};
+
+/** A project's price against similar projects around it. */
+export type AreaPrice = {
+  medianPerSqm: number;
+  count: number;
+  /** How far around the project the others were taken from. */
+  radiusKm: number;
 };

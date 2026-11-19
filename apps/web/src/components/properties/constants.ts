@@ -43,6 +43,9 @@ export type SortKey =
 /** Projects the compare page shows side by side. */
 export const MAX_COMPARED = 3;
 
+/** From this zoom the map draws each project as its own pin; below it, dots and grouped counts. */
+export const PIN_ZOOM = 15;
+
 /** Projects listed at a time in the sidebar; "Show more" adds this many again. */
 export const PAGE_SIZE = 50;
 
