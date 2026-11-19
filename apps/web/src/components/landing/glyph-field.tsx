@@ -5,46 +5,59 @@ import { useEffect, useRef } from "react";
 /** Cell size in CSS pixels: one glyph per cell. */
 const CELL_W = 14;
 const CELL_H = 20;
-/** Redraws per second. Enough for smooth ripples; more would only cost battery. */
+/** Redraws per second. The land drifts slowly, so more would only cost battery. */
 const FPS = 24;
-/** How far the cursor's glow reaches, in cells. */
-const GLOW = 7;
-/** Ripple slots. Each rests a moment between ripples, so 6 to 10 are on screen at any time. */
-const RIPPLES = 10;
+/** Terrain features per cell: smaller is broader hills. */
+const SCALE = 0.11;
+/** Height between two contour lines, on a 0 to 1 terrain. About 12 lines from the lowest ground to the highest. */
+const SPACING = 0.08;
+/** Every fifth contour is an index contour, drawn stronger, as on a survey map. */
+const INDEX_EVERY = 5;
+/** How far the hill under the cursor spreads, in cells, and how tall it is. */
+const HILL_REACH = 6;
+const HILL_HEIGHT = 0.2;
+/** Terrain drift speed. */
+const SPEED = 0.35;
 
-/** Strokes for a line running across, down, up-right and down-right (canvas y grows downwards). */
-const STROKES = ["-", "|", "/", "\\"] as const;
-/** For the brightest crests: Gujarati ઘ (ghar, home) most often, then ₹, ૱ (rupee) and ન (nivesh). */
-const CRESTS = ["ઘ", "ઘ", "ઘ", "ઘ", "₹", "૱", "ન"] as const;
+/**
+ * Contour lines are written as ઘર (ghar, home) over and over. Gujarati has no straight strokes to point along a
+ * line, and a line one cell wide already shows its own direction.
+ */
+const LINE = ["ઘ", "ર"] as const;
+/** For hilltops: ₹ and ૱ (rupee) and ન (nivesh), set apart from the ઘર of the lines. */
+const CRESTS = ["₹", "₹", "૱", "ન"] as const;
 
 /** A fixed pseudo-random number for a cell, so a cell keeps its glyph instead of flickering every frame. */
 const hash = (x: number, y: number, k = 0) => (((x * 73856093) ^ (y * 19349663) ^ (k * 83492791)) >>> 0) % 997;
 
 /** Opacity per strength level: kept low so the field glows rather than shines. */
-const ALPHA = [0, 0.07, 0.13, 0.19, 0.3] as const;
-/** Cells are taller than wide; distances are measured in cell widths so rings come out round. */
+const ALPHA = [0, 0.06, 0.12, 0.19, 0.3] as const;
+/** Cells are taller than wide; distances are measured in cell widths so hills come out round. */
 const ASPECT = CELL_H / CELL_W;
 
-type Ripple = {
-  x: number;
-  y: number;
-  /** When it starts and how long it lives, in ms. */
-  born: number;
-  life: number;
-  /** How far its front travels, in cell widths. */
-  reach: number;
-  /** Ring spacing: larger is tighter rings. */
-  tight: number;
-};
+/** A few crossing sine waves: smooth rolling ground, roughly -1.6 to 1.6. */
+function waves(x: number, y: number, t: number) {
+  return (
+    Math.sin(0.7 * x + 0.25 * t) * Math.cos(0.55 * y + 0.2 * t) * 0.55 +
+    Math.sin(1.4 * x + 1.1 * y + 0.12 * t) * 0.25 +
+    Math.sin(0.35 * x - 0.3 * t) * Math.cos(0.45 * y + 0.22 * t) * 0.55 +
+    Math.sin(0.45 * (x - y) + 0.3 * t) * 0.3
+  );
+}
 
-const rand = (min: number, max: number) => min + Math.random() * (max - min);
+/** Terrain height from 0 to 1: broad hills with two finer layers on top, so the contours wobble like real land. */
+function terrain(x: number, y: number, t: number) {
+  const h = waves(x, y, t) + 0.4 * waves(2.1 * x, 2.1 * y, 0.7 * t) + 0.15 * waves(4.3 * x, 4.3 * y, 0.4 * t);
+  return Math.max(0, Math.min(1, (h + 1.8) / 3.6));
+}
 
 /**
- * Ripples that appear at random spots, spread out as a few short rings and fade, over a faint field of drifting
- * wave lines. Each stroke points along the line under it; the ring crests are mostly ઘ (ghar), with some ₹,
- * ૱ and ન. Drawn on one canvas in the
- * theme's foreground colour, so it turns from day to night with the theme. It stops drawing when off screen or
- * in a hidden tab, and stays still for visitors who prefer less motion.
+ * A drifting contour map of rolling land, in text. Each contour line is one cell wide and reads ઘરઘર along its
+ * length, like names lettered along a survey sheet; every fifth contour is stronger, the high ground is dotted,
+ * and the hilltops carry ₹, ૱ and ન. The cursor raises a hill that the contours bend around.
+ * Drawn on one canvas in the --foreground colour where it sits, so it follows the theme, and a `dark` wrapper
+ * turns it light on a black band. It stops
+ * drawing when off screen or in a hidden tab, and stays still for visitors who prefer less motion.
  */
 export default function GlyphField({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -57,32 +70,27 @@ export default function GlyphField({ className }: { className?: string }) {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let cols = 0;
     let rows = 0;
+    let width = 0;
+    let height = 0;
+    /** Heights with a one-cell border, so every cell has neighbours for its slope. */
+    let heights = new Float32Array(0);
     let color = "#888";
-    let mouse: { x: number; y: number } | null = null;
+    /** Where the cursor is, in cells, and where its hill is now: the hill glides after it and sinks when it leaves. */
+    let target: { x: number; y: number } | null = null;
+    const hill = { x: 0, y: 0, h: 0 };
     let raf = 0;
     let last = 0;
     let visible = true;
-    // A random start, so the pattern differs on every visit.
+    // A random start, so the land differs on every visit.
     const seed = Math.random() * 1000;
 
-    const spawn = (now: number, first = false): Ripple => ({
-      x: rand(0, cols),
-      y: rand(0, rows),
-      // At start they are spread through their lives, so the field is busy from the first frame.
-      born: first ? now - rand(0, 4000) : now + rand(0, 1200),
-      life: rand(2600, 5000),
-      reach: rand(6, 16),
-      tight: rand(1.4, 2.4),
-    });
-    let ripples: Ripple[] = [];
-
     const readColor = () => {
-      color = getComputedStyle(document.documentElement).getPropertyValue("--foreground").trim() || "#888";
+      color = getComputedStyle(canvas).getPropertyValue("--foreground").trim() || "#888";
     };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const { width, height } = canvas.getBoundingClientRect();
+      ({ width, height } = canvas.getBoundingClientRect());
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -91,73 +99,73 @@ export default function GlyphField({ className }: { className?: string }) {
       ctx.textBaseline = "middle";
       cols = Math.ceil(width / CELL_W);
       rows = Math.ceil(height / CELL_H);
-      ripples = Array.from({ length: RIPPLES }, () => spawn(performance.now(), true));
+      heights = new Float32Array((cols + 2) * (rows + 2));
     };
 
     const draw = (now: number) => {
-      const t = seed + now / 2500;
-      const { width, height } = canvas.getBoundingClientRect();
+      const t = seed + (now / 1000) * SPEED;
+
+      if (target) {
+        // Glide a fifth of the way each frame; jump there if the hill had sunk, so it rises under the cursor.
+        const k = hill.h < 0.01 ? 1 : 0.2;
+        hill.x += (target.x - hill.x) * k;
+        hill.y += (target.y - hill.y) * k;
+      }
+      hill.h += ((target ? HILL_HEIGHT : 0) - hill.h) * 0.08;
+
+      const stride = cols + 2;
+      for (let y = -1; y <= rows; y++) {
+        for (let x = -1; x <= cols; x++) {
+          let h = terrain(x * SCALE, y * SCALE * ASPECT, t);
+          if (hill.h > 0.001) {
+            const dx = (x - hill.x) / HILL_REACH;
+            const dy = ((y - hill.y) * ASPECT) / HILL_REACH;
+            h += hill.h * Math.exp(-(dx * dx + dy * dy));
+          }
+          heights[(y + 1) * stride + x + 1] = h;
+        }
+      }
+
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = color;
-
-      // Where each live ripple's front is now, and how strong it is: up fast in the first quarter, then a quick fade.
-      const live: { x: number; y: number; front: number; amp: number; tight: number }[] = [];
-      ripples = ripples.map((r) => {
-        const age = (now - r.born) / r.life;
-        if (age >= 1) return spawn(now);
-        const amp = age < 0.25 ? age / 0.25 : ((1 - age) / 0.75) ** 2;
-        if (age > 0) live.push({ x: r.x, y: r.y, front: age * r.reach, amp, tight: r.tight });
-        return r;
-      });
-
       // Glyphs are bucketed by strength so the alpha changes only five times a frame.
       const buckets: [number, number, string][][] = [[], [], [], [], []];
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-          // Faint drifting waves underneath.
-          const a = x * 0.2 + t * 1.3;
-          const b = y * 0.3 - t * 0.9;
-          const c = (x + y) * 0.13 - t * 0.6;
-          let v = ((Math.sin(a) * Math.cos(b) + Math.sin(c) * 0.8 + 1.8) / 3.6) * 0.78;
-          let gx = 0.2 * Math.cos(a) * Math.cos(b) + 0.104 * Math.cos(c);
-          let gy = -0.3 * Math.sin(a) * Math.sin(b) + 0.104 * Math.cos(c);
+          const i = (y + 1) * stride + x + 1;
+          const h = heights[i]!;
+          // Slope in height per cell width, across and down.
+          const gx = (heights[i + 1]! - heights[i - 1]!) / 2;
+          const gy = (heights[i + stride]! - heights[i - stride]!) / 2 / ASPECT;
+          const slope = Math.hypot(gx, gy);
 
-          // Ripples: a few short rings around the front, strongest at the front itself.
-          let strongest = 0;
-          for (const r of live) {
-            const dx = x - r.x;
-            const dy = (y - r.y) * ASPECT;
-            const dist = Math.hypot(dx, dy);
-            const off = dist - r.front;
-            if (off > 2 || off < -6) continue;
-            const ring = r.amp * Math.exp(-(off * off) / 9) * (0.5 + 0.5 * Math.cos(off * r.tight));
-            v += ring * 0.75;
-            if (ring > strongest && dist > 0) {
-              // Rings run round the centre, so the stroke here follows the circle.
-              strongest = ring;
-              gx = dx;
-              gy = dy;
-            }
+          // How far this cell is from the nearest contour, in cell widths. Measuring along the slope keeps every
+          // line one cell wide, instead of smearing into a blob where the ground is flat.
+          const steps = h / SPACING;
+          const nearest = Math.round(steps);
+          const away = slope > 1e-4 ? (Math.abs(steps - nearest) * SPACING) / slope : Infinity;
+
+          if (away > 0.5) {
+            // Off the lines: sparse dots on the high ground only, so hills stand out from valleys.
+            if (h > 0.55 && hash(x, y, 2) % 3 === 0) buckets[1]!.push([x, y, "·"]);
+            continue;
           }
 
-          if (mouse) {
-            const mx = (x * CELL_W - mouse.x) / (CELL_W * GLOW);
-            const my = (y * CELL_H - mouse.y) / (CELL_W * GLOW);
-            v += Math.exp(-(mx * mx + my * my)) * 0.3;
-          }
+          const index = nearest % INDEX_EVERY === 0;
+          let level = index ? 3 : 2;
+          // Steep ground reads as relief: its lines are a step stronger.
+          if (slope > 0.05) level++;
+          level = Math.min(4, level);
 
-          const level = Math.min(4, Math.floor(v * 5.2) - 1);
-          if (level < 1) continue;
-          let glyph = "·";
-          if (level === 4) glyph = CRESTS[hash(x, y) % CRESTS.length]!;
-          // The band below the crests: half ઘ, a quarter ₹, and a quarter left as lines (below).
-          else if (level === 3 && hash(x, y, 1) % 4 < 2) glyph = "ઘ";
-          else if (level === 3 && hash(x, y, 1) % 4 === 2) glyph = "₹";
-          else if (level >= 2) {
-            // The line runs at right angles to the slope of the field here.
-            const angle = Math.atan2(gx, -gy);
-            const octant = Math.round(((angle + Math.PI) / Math.PI) * 4) % 4;
-            glyph = STROKES[[0, 3, 1, 2][octant]!]!;
+          let glyph: string;
+          if (h > 0.72 && hash(x, y) % 3 === 0) {
+            glyph = CRESTS[hash(x, y, 1) % CRESTS.length]!;
+            level = 4;
+          } else {
+            // The line runs at right angles to the slope: count cells across for a flat line and down for a
+            // steep one, so ઘ and ર take turns along it.
+            const along = Math.abs(gy) >= Math.abs(gx) ? x : y;
+            glyph = LINE[along % 2]!;
           }
           buckets[level]!.push([x, y, glyph]);
         }
@@ -192,9 +200,9 @@ export default function GlyphField({ className }: { className?: string }) {
 
     const onMove = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
-      mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
+      target = { x: (e.clientX - r.left) / CELL_W, y: (e.clientY - r.top) / CELL_H };
     };
-    const onLeave = () => (mouse = null);
+    const onLeave = () => (target = null);
     const onVisibility = () => (document.hidden ? stop() : start());
     const sized = new ResizeObserver(() => {
       resize();

@@ -63,3 +63,41 @@
 .leaflet-tooltip.map-pin-label::before {
   display: none;
 }
+
+/*
+ * The landing hero arrives once on load, then stands: the headline rises out of its own line box, the lead and
+ * search fade up 12px after it (`--i` staggers them 60ms apart), and the photo settles from 1.05 to 1. CSS only,
+ * so it runs with the first paint and never again on scroll. Visitors who prefer less motion see it at rest.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-enter] h1 {
+    animation: enter-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  [data-enter] [data-enter-after] {
+    animation: enter-fade 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(350ms + var(--i, 0) * 60ms);
+  }
+  [data-enter] [data-enter-media] {
+    animation: enter-settle 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+@keyframes enter-rise {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(0.5em);
+  }
+  to {
+    clip-path: inset(-0.3em);
+  }
+}
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes enter-settle {
+  from {
+    transform: scale(1.05);
+  }
+}

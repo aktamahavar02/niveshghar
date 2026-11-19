@@ -22,11 +22,14 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import type { Route } from "next";
+import Image from "next/image";
 import Link from "next/link";
 
 import { MAX_COMPARED } from "@/components/properties/constants";
 
 import GlyphField from "./glyph-field";
+import heroDay from "@/assets/hero/day.jpg";
+import heroNight from "@/assets/hero/night.jpg";
 import TopBar from "./top-bar";
 
 /** Counted from the database on this date. Re-count before changing. */
@@ -109,7 +112,9 @@ const SOURCE = [
 /** One width and one side padding for every band, so every edge lines up. */
 const WRAP = "mx-auto w-full max-w-6xl px-5 md:px-10";
 
-function ProjectSearch({ id, map = true }: { id: string; map?: boolean }) {
+/** `large` is the hero's search: taller, with bigger text, as the first thing on the page. */
+function ProjectSearch({ id, map = true, large = false }: { id: string; map?: boolean; large?: boolean }) {
+  const height = large ? "h-14 md:h-16" : "h-12";
   return (
     // A plain GET form, so it works before any script loads.
     <form action="/search" role="search" className="flex flex-col gap-2">
@@ -117,9 +122,9 @@ function ProjectSearch({ id, map = true }: { id: string; map?: boolean }) {
         Project name, area, builder or RERA number
       </label>
       <div className="flex flex-wrap gap-2">
-        <InputGroup className="h-12 min-w-56 flex-1 max-md:basis-full">
+        <InputGroup className={cn(height, "min-w-56 flex-1 max-md:basis-full", large && "bg-background shadow-lg")}>
           <InputGroupAddon>
-            <SearchIcon />
+            <SearchIcon className={cn(large && "size-5")} />
           </InputGroupAddon>
           <InputGroupInput
             id={id}
@@ -130,15 +135,16 @@ function ProjectSearch({ id, map = true }: { id: string; map?: boolean }) {
             autoComplete="off"
             spellCheck={false}
             placeholder="e.g. Bopal, or a RERA number"
+            className={cn(large && "text-base md:text-lg")}
           />
         </InputGroup>
-        <Button type="submit" size="lg" className="h-12 px-6 max-md:flex-1">
+        <Button type="submit" size="lg" className={cn(height, "px-6 max-md:flex-1", large && "px-8 text-base")}>
           Check project
         </Button>
         {map && (
-          <Button variant="outline" size="lg" className="h-12 px-6 max-md:flex-1" nativeButton={false} render={<Link href="/map" />}>
+          <Button variant="outline" size="lg" className={cn(height, "px-6 max-md:flex-1", large && "text-base")} nativeButton={false} render={<Link href="/map" />}>
             <MapIcon data-icon="inline-start" />
-            Open map
+            See the map
           </Button>
         )}
       </div>
@@ -271,25 +277,38 @@ export default function Landing() {
     <div className="h-full overflow-y-auto">
       <TopBar />
 
-      <div className="relative isolate overflow-hidden">
-        {/* Fades out under the headline and towards the bottom, so the text stays easy to read. */}
-        <GlyphField className="absolute inset-0 -z-10 [mask-image:radial-gradient(ellipse_80%_90%_at_70%_40%,black_30%,transparent_85%)]" />
-      <section className={cn(WRAP, "grid items-start gap-12 pt-14 pb-20 md:pt-24 md:pb-28 lg:grid-cols-[7fr_5fr] lg:gap-16")}>
-        <div className="flex flex-col gap-10">
-          <div className="flex flex-col gap-5">
+      {/* Fills the first screen under the 56px top bar, so the next band starts at the fold. */}
+      <div data-enter className="relative isolate flex min-h-[calc(100svh-3.5rem)] items-center overflow-hidden">
+        {/*
+          The same kind of house by day in the light theme and lit up at dusk in the dark one. Each photo is hidden
+          in the other theme, and a lazy image that is hidden is never fetched, so a visitor downloads only one.
+          Both are free under the Unsplash License: the day photo by Florian Schmidinger
+          (unsplash.com/photos/b_79nOqf95I), the dusk one by Ciudad Maderas (unsplash.com/photos/MXbM1NrRqtI).
+        */}
+        <Image src={heroDay} alt="" fill sizes="100vw" placeholder="blur" data-enter-media className="-z-20 object-cover dark:hidden" />
+        <Image src={heroNight} alt="" fill sizes="100vw" placeholder="blur" data-enter-media className="-z-20 hidden object-cover dark:block" />
+        {/* Washes the photo out in the middle, behind the headline and search, and into the page at the bottom, so text stays easy to read. */}
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-radial-[ellipse_70%_75%_at_50%_45%] from-background/90 from-40% to-background/35"
+        />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-24 bg-linear-to-t from-background" />
+      <section className={cn(WRAP, "py-16 md:py-24")}>
+        <div className="mx-auto flex max-w-4xl flex-col items-center gap-10 text-center">
+          <div className="flex flex-col items-center gap-5">
             <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-              Check the project before you pay the booking amount.
+              RERA records for every housing project in Gujarat
             </h1>
-            <p className="max-w-xl text-lg text-muted-foreground md:text-xl">
-              Units booked, construction progress, the RERA deadline and the builder&apos;s record, for any
-              project in Gujarat. Search is free. The full RERA record needs a free login.
+            <p data-enter-after style={{ "--i": 0 } as React.CSSProperties} className="max-w-2xl text-lg text-muted-foreground md:text-xl">
+              Check a project before you pay the booking amount: units booked, construction progress, the RERA
+              deadline and the builder&apos;s record. Search is free. The full record needs a free login.
             </p>
           </div>
-          <div className="flex flex-col gap-5">
-            <ProjectSearch id="search-top" />
-            <div className="flex flex-col gap-3">
+          <div data-enter-after style={{ "--i": 1 } as React.CSSProperties} className="flex w-full flex-col gap-6">
+            <ProjectSearch id="search-top" large />
+            <div className="flex flex-col items-center gap-3">
               <p className="text-sm text-muted-foreground">Or pick a city</p>
-              <ul className="flex flex-wrap gap-2">
+              <ul className="flex flex-wrap justify-center gap-2">
                 {CITIES.map((c) => (
                   <li key={c.name}>
                     <Button
@@ -307,11 +326,12 @@ export default function Landing() {
             </div>
           </div>
         </div>
-        <AdVersusRecord />
       </section>
       </div>
 
-      <section aria-label="What is on record" className="border-t bg-muted/40">
+      {/* Black for now, like a lit survey sheet: `dark` switches the theme colours inside, so the glyphs and text turn light. */}
+      <section aria-label="What is on record" className="dark relative isolate overflow-hidden border-t bg-black text-foreground">
+        <GlyphField className="absolute inset-0 -z-10" />
         <dl className={cn(WRAP, "grid grid-cols-3 gap-4 py-12 sm:gap-8 md:py-16")}>
           {COUNTS.map((c) => (
             <div key={c.label} className="flex flex-col-reverse gap-1">
@@ -321,6 +341,13 @@ export default function Landing() {
           ))}
         </dl>
       </section>
+
+      <Band
+        title="First, hold the ad up to the filing"
+        text="Brochures and hoardings say what sells. The builder's RERA filing says what was declared. Here is a sample project's ad, checked line by line."
+      >
+        <AdVersusRecord />
+      </Band>
 
       <Band
         title="Then read the whole record"
