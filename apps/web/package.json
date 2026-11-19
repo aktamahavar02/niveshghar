@@ -13,6 +13,7 @@
     "@niveshghar/env": "workspace:*",
     "@niveshghar/ui": "workspace:*",
     "@phosphor-icons/react": "catalog:",
+    "@vercel/analytics": "catalog:",
     "@swc/helpers": "^0.5.23",
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",

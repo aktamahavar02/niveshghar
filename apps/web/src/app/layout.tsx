@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import "../index.css";
@@ -84,6 +85,8 @@ export default function RootLayout({
             <MobileNav />
           </div>
         </Providers>
+        {/* Vercel Web Analytics: page views only, no cookies. Sends nothing in development. */}
+        <Analytics />
       </body>
     </html>
   );
