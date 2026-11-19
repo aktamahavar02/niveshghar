@@ -28,8 +28,8 @@ import Link from "next/link";
 import { MAX_COMPARED } from "@/components/properties/constants";
 
 import GlyphField from "./glyph-field";
-import heroDay from "@/assets/hero/day.jpg";
-import heroNight from "@/assets/hero/night.jpg";
+import heroDay from "@/assets/hero/day.webp";
+import heroNight from "@/assets/hero/night.webp";
 import TopBar from "./top-bar";
 
 /** Counted from the database on this date. Re-count before changing. */
