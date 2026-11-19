@@ -75,7 +75,7 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
   );
 
   return (
-    <Card className="absolute top-3 right-3 z-[1000] md:@max-[1100px]:top-14 max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain shadow-lg max-md:top-auto max-md:right-0 max-md:bottom-7 max-md:left-0 max-md:max-h-[75%] max-md:w-full max-md:max-w-none">
+    <Card className="absolute top-3 right-3 z-[1000] md:@max-[1100px]:top-14 max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain shadow-lg max-md:top-auto max-md:right-0 max-md:bottom-0 max-md:left-0 max-md:max-h-[75%] max-md:w-full max-md:max-w-none">
       {q.isPending ? (
         <>
           <CardHeader>

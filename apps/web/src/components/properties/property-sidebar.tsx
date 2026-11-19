@@ -165,6 +165,8 @@ export default function PropertySidebar(props: Props) {
 
             {!savedMode && props.panelOpen && (
               <PropertyFilters
+                // Phones open the filters as a sheet from the bottom bar instead (property-explorer.tsx).
+                className="max-md:hidden"
                 filters={props.filters}
                 unit={unit}
                 typeCounts={props.typeCounts}

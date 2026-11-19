@@ -21,7 +21,7 @@ export default function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-1 px-5 md:px-10">
-        <Link href="/" className="mr-auto text-base" aria-label="NiveshGhar home">
+        <Link href="/" className="mr-auto flex items-center self-stretch text-base" aria-label="NiveshGhar home">
           <Logo />
         </Link>
         <nav aria-label="Main" className="flex items-center">

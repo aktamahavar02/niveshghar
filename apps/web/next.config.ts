@@ -8,8 +8,10 @@ const nextConfig: NextConfig = {
   // 404, so optimised images never load. Images are served as the files themselves: keep them small and in
   // WebP before adding them (the landing hero's are in src/assets/hero).
   images: { unoptimized: true },
-  // Bottom-left covers the sidebar's login button, and top-right the map preview's close button. Dev only.
-  devIndicators: { position: "top-left" },
+  // Every corner covers something: bottom-left the sidebar's login button, top-right the map preview's close
+  // button, top-left the landing page's logo, bottom-right the phone tab bar. Hidden instead; build and runtime
+  // errors still open Next's error overlay. Dev only.
+  devIndicators: false,
 };
 
 export default nextConfig;

@@ -1,6 +1,7 @@
 "use client";
 import { Badge } from "@niveshghar/ui/components/badge";
 import { Button } from "@niveshghar/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@niveshghar/ui/components/dialog";
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -46,6 +47,7 @@ import PlaceSearch, { type Place } from "./place-search";
 import { boundsOf } from "@/components/map/geo";
 
 import PropertyMap, { type MapPick } from "./property-map";
+import PropertyFilters from "./property-filters";
 import PropertyPreview from "./property-preview";
 import PropertySidebar from "./property-sidebar";
 import { useAreaUnit } from "./use-area-unit";
@@ -108,6 +110,8 @@ export default function PropertyExplorer({
   const [sort, setSort] = useState<SortKey>(remembered.sort);
   const [panelOpen, setPanelOpen] = useState(remembered.panelOpen);
   const [filters, setFilters] = useState<FilterState>(remembered.filters);
+  /** Phones only: the filters open as a sheet from the bottom bar, over the map or the list. */
+  const [filterSheet, setFilterSheet] = useState(false);
   const unit = useAreaUnit();
   const [view, setView] = useState<View | null>(null);
   const debouncedView = useDebounced(view, 300);
@@ -418,15 +422,9 @@ export default function PropertyExplorer({
             size="icon"
             className="relative"
             aria-label="Filters"
-            aria-expanded={mobileList && panelOpen}
-            onClick={() => {
-              if (mobileList && panelOpen) {
-                setPanelOpen(false);
-                return;
-              }
-              setPanelOpen(true);
-              setMobileList(true);
-            }}
+            aria-haspopup="dialog"
+            aria-expanded={filterSheet}
+            onClick={() => setFilterSheet(true)}
           >
             <SlidersHorizontalIcon />
             {activeFilterCount(filters, unit) > 0 && (
@@ -444,6 +442,40 @@ export default function PropertyExplorer({
             {mobileList ? <MapIcon /> : <ListIcon />}
           </Button>
         </div>
+      )}
+      {/*
+        Phones: the filters slide up from the bottom bar that opened them, in reach of the thumb, with the whole
+        screen to scroll in. They apply as they change; the button at the foot only closes the sheet.
+      */}
+      {!savedMode && (
+        <Dialog open={filterSheet} onOpenChange={setFilterSheet}>
+          <DialogContent className="top-auto bottom-0 left-0 max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 gap-0 border-x-0 border-b-0 p-0 pb-[env(safe-area-inset-bottom)] transition-transform duration-200 ease-out data-starting-style:translate-y-full data-starting-style:scale-100 data-starting-style:opacity-100 data-ending-style:translate-y-full data-ending-style:scale-100 data-ending-style:opacity-100 sm:max-w-none md:hidden">
+            <div className="flex flex-col gap-0.5 border-b px-4 pt-4 pb-3 pr-14">
+              <DialogTitle className="text-base">Filters</DialogTitle>
+              <DialogDescription>
+                {activeFilterCount(filters, unit) > 0
+                  ? `${activeFilterCount(filters, unit)} on · results update as you change them`
+                  : "Results update as you change them"}
+              </DialogDescription>
+            </div>
+            <PropertyFilters
+              className="max-h-none min-h-0 flex-1 overscroll-contain border-0 p-4"
+              filters={filters}
+              unit={unit}
+              typeCounts={typeCounts}
+              active={activeFilterCount(filters, unit)}
+              onChange={setFilters}
+              onClear={() => setFilters(EMPTY_FILTERS)}
+            />
+            <div className="border-t p-3">
+              <Button size="lg" className="h-12 w-full text-sm" onClick={() => setFilterSheet(false)}>
+                {updating
+                  ? "Updating…"
+                  : `Show ${matching.toLocaleString("en-IN")} ${matching === 1 ? "project" : "projects"}`}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
       {/* The sheet covers this spot while a project is open, and has its own close button. */}
       {savedMode && !listOnly && (mobileList || selectedId == null) && (
