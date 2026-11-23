@@ -3,6 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import "../index.css";
+import { heroPreloadScript } from "@/components/landing/hero-photos";
 import AppSidebar from "@/components/app-sidebar";
 import MobileNav from "@/components/mobile-nav";
 import Providers from "@/components/providers";
@@ -64,9 +65,10 @@ export const viewport: Viewport = {
 
 /**
  * Sets the theme class, and the collapsed sidebar's width (see app-sidebar.tsx), before first paint, matching next-themes' settings in providers.tsx (class attribute,
- * "theme" storage key, system default), so there is no flash of the wrong theme.
+ * "theme" storage key, system default), so there is no flash of the wrong theme. Knowing the theme this early, it
+ * also preloads the landing hero photo for that theme only (see components/landing/hero-photos.ts).
  */
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("theme")||"system";var d=t==="system"?matchMedia("(prefers-color-scheme: dark)").matches:t==="dark";var r=document.documentElement;r.classList.remove("light","dark");r.classList.add(d?"dark":"light");r.style.colorScheme=d?"dark":"light";if(localStorage.getItem("niveshghar:app-sidebar-collapsed")==="1")r.dataset.sidebar="collapsed"}catch(e){}})()`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("theme")||"system";var d=t==="system"?matchMedia("(prefers-color-scheme: dark)").matches:t==="dark";var r=document.documentElement;r.classList.remove("light","dark");r.classList.add(d?"dark":"light");r.style.colorScheme=d?"dark":"light";if(localStorage.getItem("niveshghar:app-sidebar-collapsed")==="1")r.dataset.sidebar="collapsed";${heroPreloadScript()}}catch(e){}})()`;
 
 export default function RootLayout({
   children,

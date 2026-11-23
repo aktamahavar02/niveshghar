@@ -28,8 +28,7 @@ import Link from "next/link";
 import { MAX_COMPARED } from "@/components/properties/constants";
 
 import GlyphField from "./glyph-field";
-import heroDay from "@/assets/hero/day.webp";
-import heroNight from "@/assets/hero/night.webp";
+import { HERO_SIZES, heroDay, heroNight } from "./hero-photos";
 import TopBar from "./top-bar";
 
 /** Counted from the database on this date. Re-count before changing. */
@@ -282,11 +281,12 @@ export default function Landing() {
         {/*
           The same kind of house by day in the light theme and lit up at dusk in the dark one. Each photo is hidden
           in the other theme, and a lazy image that is hidden is never fetched, so a visitor downloads only one.
+          The visible one does not wait for lazy loading: the theme script preloads it (see hero-photos.ts).
           Both are free under the Unsplash License: the day photo by Florian Schmidinger
           (unsplash.com/photos/b_79nOqf95I), the dusk one by Ciudad Maderas (unsplash.com/photos/MXbM1NrRqtI).
         */}
-        <Image src={heroDay} alt="" fill sizes="100vw" placeholder="blur" data-enter-media className="-z-20 object-cover dark:hidden" />
-        <Image src={heroNight} alt="" fill sizes="100vw" placeholder="blur" data-enter-media className="-z-20 hidden object-cover dark:block" />
+        <Image src={heroDay} alt="" fill sizes={HERO_SIZES} fetchPriority="high" placeholder="blur" data-enter-media className="-z-20 object-cover dark:hidden" />
+        <Image src={heroNight} alt="" fill sizes={HERO_SIZES} fetchPriority="high" placeholder="blur" data-enter-media className="-z-20 hidden object-cover dark:block" />
         {/* Washes the photo out in the middle, behind the headline and search, and into the page at the bottom, so text stays easy to read. */}
         <div
           aria-hidden

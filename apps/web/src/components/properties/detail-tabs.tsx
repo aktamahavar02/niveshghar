@@ -1257,17 +1257,27 @@ const unitText = (u: Unit, unit: AreaUnit) =>
     .filter(Boolean)
     .join(" · ");
 
+/** Unit buttons drawn before "Show all": the 90th percentile project has 258 units. */
+const UNITS_SHOWN = 300;
+
 function UnitGrid({ d }: { d: ProjectDetail }) {
   const unit = useAreaUnit();
   // By block and flat, not by object: a refetch brings new objects for the same units.
   const [pickedKey, setPickedKey] = useState<string | null>(null);
+  const [allUnits, setAllUnits] = useState(false);
   if (d.units.length === 0) return null;
   const keyOf = (u: Unit) => `${u.block}-${u.flat}`;
   const picked = d.units.find((u) => keyOf(u) === pickedKey) ?? null;
   const booked = d.units.filter((u) => u.booked).length;
+  // Most projects have under 100 units, but some file thousands (4,798 at most): a few hundred buttons show at
+  // first, the rest on request, so a big project's page stays quick.
+  const limit = allUnits ? d.units.length : UNITS_SHOWN;
   const byBlock = new Map<string, ProjectDetail["units"]>();
-  for (const u of d.units)
-    byBlock.set(u.block, [...(byBlock.get(u.block) ?? []), u]);
+  for (const u of d.units.slice(0, limit)) {
+    const list = byBlock.get(u.block);
+    if (list) list.push(u);
+    else byBlock.set(u.block, [u]);
+  }
   return (
     <Card className="lg:col-span-2">
       <CardHeader>
@@ -1305,6 +1315,17 @@ function UnitGrid({ d }: { d: ProjectDetail }) {
             </div>
           </div>
         ))}
+        {d.units.length > UNITS_SHOWN && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start max-md:h-10"
+            aria-expanded={allUnits}
+            onClick={() => setAllUnits(!allUnits)}
+          >
+            {allUnits ? `Show first ${UNITS_SHOWN} units` : `Show all ${d.units.length.toLocaleString("en-IN")} units`}
+          </Button>
+        )}
         <p aria-live="polite" className="text-xs text-muted-foreground">
           {picked ? unitText(picked, unit) : "Select a unit for its size and booking."}
         </p>

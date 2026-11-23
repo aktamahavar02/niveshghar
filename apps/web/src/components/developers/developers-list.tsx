@@ -78,7 +78,8 @@ function Row({
   const booked = d.units > 0 ? Math.round((d.booked / d.units) * 100) : null;
   return (
     // Phones: name, then the figures beneath. Wider: the figures in columns on the right, lined up row to row.
-    <li className="relative grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-3 border-b p-3 hover:bg-muted/50 md:grid-cols-[auto_1fr_auto] md:px-4">
+    // "Show more" pages through 15,000+ developers: rows off screen skip layout and paint (see project-row.tsx).
+    <li className="relative grid grid-cols-[auto_1fr] items-center [content-visibility:auto] [contain-intrinsic-size:auto_96px] gap-x-3 gap-y-3 border-b p-3 hover:bg-muted/50 md:grid-cols-[auto_1fr_auto] md:px-4">
       <Checkbox
         className="relative z-10 self-start max-md:mt-0.5 max-md:size-5 md:self-center"
         checked={picked}

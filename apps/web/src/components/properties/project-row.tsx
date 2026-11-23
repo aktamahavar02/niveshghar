@@ -31,7 +31,9 @@ export default function ProjectRow({
 }) {
   const unit = useAreaUnit();
   return (
-    <li className="relative">
+    // "Show more" can grow a list to thousands of rows: rows off screen skip layout and paint until scrolled to,
+    // yet stay in find-in-page and the tab order. `auto` keeps each row's real height once it has been drawn.
+    <li className="relative [content-visibility:auto] [contain-intrinsic-size:auto_96px]">
       <SaveButton projectId={p.id} className="absolute top-1.5 right-1.5 z-10 max-md:size-10" />
       <Link
         href={`/projects/${p.id}`}
