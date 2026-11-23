@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import ProjectDetails from "@/components/properties/project-details";
 import { clip, SHARE_IMAGE, titleCase } from "@/lib/site";
+import { firstParam } from "@/lib/url-params";
 import { serverTrpc } from "@/utils/trpc-server";
 
 const validId = (id: string) => /^[1-9]\d{0,9}$/.test(id) && Number(id) <= 2147483647;
@@ -35,8 +36,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 }
 
-export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProjectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
   const { id } = await params;
   if (!validId(id)) notFound();
-  return <ProjectDetails id={Number(id)} />;
+  return <ProjectDetails id={Number(id)} tab={firstParam((await searchParams).tab)} />;
 }

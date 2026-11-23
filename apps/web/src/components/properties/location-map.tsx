@@ -1,7 +1,7 @@
 "use client";
 import { Button } from "@niveshghar/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { MapPinnedIcon, SatelliteIcon } from "lucide-react";
+import { MapIcon, MapPinnedIcon, SatelliteIcon } from "lucide-react";
 import { useState } from "react";
 
 import { boundsOf, fitView } from "@/components/map/geo";
@@ -64,13 +64,19 @@ export default function LocationMap({ p, polygon }: { p: Property & { lat: numbe
               }}
             >
               <MapPinnedIcon data-icon="inline-start" />
-              {showNearby ? "Hide nearby" : "What's near"}
+              {showNearby ? "Hide nearby" : "What’s near"}
             </Button>
           )}
-          {GOOGLE_AVAILABLE && !satellite && (
-            <Button variant="secondary" size="sm" className="shadow-md max-md:h-10" onClick={() => setSatellite(true)}>
-              <SatelliteIcon data-icon="inline-start" />
-              Satellite view
+          {GOOGLE_AVAILABLE && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="shadow-md max-md:h-10"
+              aria-pressed={satellite}
+              onClick={() => setSatellite(!satellite)}
+            >
+              {satellite ? <MapIcon data-icon="inline-start" /> : <SatelliteIcon data-icon="inline-start" />}
+              {satellite ? "Street map" : "Satellite view"}
             </Button>
           )}
         </div>
@@ -91,7 +97,7 @@ export default function LocationMap({ p, polygon }: { p: Property & { lat: numbe
         outlines={outlined ? [{ id, path: polygon, color }] : []}
         onReady={(cam) => {
           setCamera(cam);
-          // A switch to satellite makes a new map, which keeps the nearby view if it was on.
+          // A switch to or from satellite makes a new map, which keeps the nearby view if it was on.
           if (outlined || showNearby) frame(cam, showNearby);
         }}
       />

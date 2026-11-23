@@ -173,7 +173,7 @@ export default function PropertyFilters({
               <span className="flex items-center gap-2">
                 <TypeDot color={colorForKey(type)} />
                 {type}
-                <span className="text-muted-foreground">{typeCounts.get(type) ?? 0}</span>
+                <span className="text-muted-foreground tabular-nums">{(typeCounts.get(type) ?? 0).toLocaleString("en-IN")}</span>
               </span>
               {/* What the RERA term means, in plain words. */}
               <span className="text-xs text-muted-foreground">{TYPE_MEANING[type]}</span>

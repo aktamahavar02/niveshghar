@@ -12,19 +12,21 @@ import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2Icon, LogInIcon } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { authClient } from "@/lib/auth-client";
+import { loginHref } from "@/lib/login-redirect";
 import { queryClient, trpc, trpcClient } from "@/utils/trpc";
 
 import { distance, GROUP_COLORS } from "./nearby-markers";
-const radiusText = (m: number) => (m < 1000 ? `${m} m` : `${m / 1000} km`);
+const radiusText = (m: number) => (m < 1000 ? `${m}\u00a0m` : `${m / 1000}\u00a0km`);
 
 /**
  * Saved nearby places for everyone. For a signed-in user, when they are missing or a month old, this browser
  * looks them up on OpenStreetMap (the servers are slow, so not on our server) and submits them for the next visitor.
  */
 function useNearby(id: number, point: { lat: number; lng: number }) {
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending: sessionPending } = authClient.useSession();
   const signedIn = !!session;
   const view = useQuery({ ...trpc.rera.nearby.queryOptions({ id }), staleTime: 5 * 60_000, retry: 1 });
   const refresh = useQuery({
@@ -40,7 +42,7 @@ function useNearby(id: number, point: { lat: number; lng: number }) {
       return true;
     },
   });
-  return { signedIn, view, refresh };
+  return { signedIn, sessionPending, view, refresh };
 }
 
 function Rows({ data }: { data: NearbyData }) {
@@ -96,7 +98,8 @@ function Rows({ data }: { data: NearbyData }) {
 }
 
 export default function NearbyCard({ id, point }: { id: number; point: { lat: number; lng: number } }) {
-  const { signedIn, view, refresh } = useNearby(id, point);
+  const { signedIn, sessionPending, view, refresh } = useNearby(id, point);
+  const pathname = usePathname();
   const data = view.data?.data ?? null;
 
   return (
@@ -118,7 +121,7 @@ export default function NearbyCard({ id, point }: { id: number; point: { lat: nu
               </p>
             )}
           </>
-        ) : view.isPending ? (
+        ) : view.isPending || sessionPending ? (
           <div className="flex flex-col gap-2">
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-4 w-1/2" />
@@ -133,14 +136,26 @@ export default function NearbyCard({ id, point }: { id: number; point: { lat: nu
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-4 w-1/2" />
           </div>
-        ) : refresh.isError ? (
-          <p className="text-sm text-muted-foreground">Could not load nearby places right now. Try again in a little while.</p>
+        ) : view.isError || refresh.isError ? (
+          <div role="alert" className="flex flex-col items-start gap-2">
+            <p className="text-sm text-muted-foreground">
+              {view.isError ? "Could not load nearby places." : "OpenStreetMap is busy right now, so nearby places could not be looked up."}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={view.isFetching}
+              onClick={() => void (view.isError ? view.refetch() : refresh.refetch())}
+            >
+              Retry
+            </Button>
+          </div>
         ) : !signedIn ? (
           <div className="flex flex-col gap-3">
-            <p className="text-sm text-muted-foreground">Login to look up schools, hospitals, transport and more around this project.</p>
-            <Button size="sm" className="self-start" nativeButton={false} render={<Link href="/login" />}>
+            <p className="text-sm text-muted-foreground">Log in to look up schools, hospitals, transport and more around this project.</p>
+            <Button size="sm" className="self-start" nativeButton={false} render={<Link href={loginHref(pathname)} />}>
               <LogInIcon data-icon="inline-start" />
-              Login
+              Log in
             </Button>
           </div>
         ) : (

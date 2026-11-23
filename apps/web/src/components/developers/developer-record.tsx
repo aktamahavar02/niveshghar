@@ -66,7 +66,7 @@ export function recordRows(r: DeveloperRecord): RecordRow[] {
     {
       key: "extended",
       label: "Deadline extended",
-      value: r.withDeadline > 0 ? `${r.extended} of ${r.withDeadline}` : null,
+      value: r.withDeadline > 0 ? `${r.extended.toLocaleString("en-IN")} of ${r.withDeadline.toLocaleString("en-IN")}` : null,
       detail:
         r.extended > 0 && r.avgExtensionMonths != null
           ? `Average extension ${plural(r.avgExtensionMonths, "month")}`
@@ -97,8 +97,8 @@ export function recordRows(r: DeveloperRecord): RecordRow[] {
       value: r.previous.total > 0 ? r.previous.total.toLocaleString("en-IN") : null,
       detail:
         r.previous.total > 0
-          ? `${r.previous.completed} completed · ${r.previous.ongoing} ongoing · ${r.previous.delayed} delayed` +
-            (r.previous.withCases > 0 ? ` · ${r.previous.withCases} with court cases` : "")
+          ? `${r.previous.completed.toLocaleString("en-IN")} completed · ${r.previous.ongoing.toLocaleString("en-IN")} ongoing · ${r.previous.delayed.toLocaleString("en-IN")} delayed` +
+            (r.previous.withCases > 0 ? ` · ${r.previous.withCases.toLocaleString("en-IN")} with court cases` : "")
           : "None listed",
       warn: r.previous.delayed > 0 || r.previous.withCases > 0,
       good: false,

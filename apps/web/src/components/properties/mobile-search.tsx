@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 
+import { LoadError } from "@/components/load-error";
 import { trpc } from "@/utils/trpc";
 
 import { AREA_SHORTCUTS, colorFor, inrCompact } from "./constants";
@@ -118,7 +119,14 @@ function SearchSheet({ initial, onClose, onPlace, onProject, onSubmit }: Actions
 
   const placeList = places.data?.places ?? [];
   const projectList = (projects.data?.items ?? []).slice(0, MAX_PROJECTS);
-  const loading = typing && (term !== query || projects.isPending);
+  // Both lists count: "no match" must wait for places too, and results kept from the last term are not an answer.
+  const loading =
+    typing &&
+    (term !== query ||
+      projects.isPending ||
+      projects.isPlaceholderData ||
+      (places.isPending && places.fetchStatus !== "idle") ||
+      places.isPlaceholderData);
 
   const pickPlace = (place: Place) => {
     remember({ type: "place", place });
@@ -185,7 +193,8 @@ function SearchSheet({ initial, onClose, onPlace, onProject, onSubmit }: Actions
             value={text}
             maxLength={MAX_LENGTH}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Area, project, promoter or RERA no."
+            placeholder="Area, project, promoter or RERA no.…"
+            spellCheck={false}
             aria-label="Search areas and projects"
             autoComplete="off"
             enterKeyHint="search"
@@ -293,10 +302,17 @@ function SearchSheet({ initial, onClose, onPlace, onProject, onSubmit }: Actions
                 <Skeleton className="h-12 w-full" />
               </div>
             )}
-            {projects.isError ? (
-              <p role="status" className="p-4 text-sm text-destructive">
-                Could not search projects. Try again in a moment.
-              </p>
+            {projects.isError || (places.isError && projectList.length === 0) ? (
+              // A failed lookup is not "no match": say so, and let the visitor try again.
+              <LoadError
+                className="p-4"
+                message={projects.isError ? "Could not search projects." : "Could not search areas."}
+                retrying={projects.isFetching || places.isFetching}
+                onRetry={() => {
+                  if (projects.isError) void projects.refetch();
+                  if (places.isError) void places.refetch();
+                }}
+              />
             ) : (
               !loading &&
               placeList.length === 0 &&

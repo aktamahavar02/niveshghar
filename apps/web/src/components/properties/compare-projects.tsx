@@ -13,6 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@niveshghar/ui
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { PlusIcon, XIcon } from "lucide-react";
+import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -161,7 +162,8 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
     />
   );
 
-  const filingCell = (d: ProjectDetail | null | undefined, pending: boolean, show: (d: ProjectDetail) => React.ReactNode) => {
+  const filingCell = (q: (typeof details)[number] | undefined, show: (d: ProjectDetail) => React.ReactNode) => {
+    const d = q?.data?.detail;
     if (!signedIn) {
       return sessionPending ? (
         <Skeleton className="h-5 w-24" />
@@ -171,8 +173,20 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
         </Link>
       );
     }
-    if (pending) return <Skeleton className="h-5 w-24" />;
-    return d ? show(d) : <span className="text-muted-foreground">Not available yet</span>;
+    if (q?.isPending) return <Skeleton className="h-5 w-24" />;
+    if (d) return show(d);
+    // A failed load is not the same as no filings yet, and it can be tried again.
+    if (q?.isError) {
+      return (
+        <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+          Could not load
+          <Button variant="link" size="xs" className="h-auto p-0" disabled={q.isFetching} onClick={() => void q.refetch()}>
+            Retry
+          </Button>
+        </span>
+      );
+    }
+    return <span className="text-muted-foreground">Not available yet</span>;
   };
 
   const rates = projects.map((b) => (b ? pricePerArea(b.project, unit) : null));
@@ -206,7 +220,8 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
         ) : (
           <ScrollX pad="6rem">
             {signedIn && projects.map((b) => b && <RefreshDetail key={b.project.id} p={b.project} />)}
-            <table className="w-full border-collapse">
+            {/* Figures in every column line up digit for digit. */}
+            <table className="w-full border-collapse tabular-nums">
               <thead>
                 <tr className="align-top">
                   <td className="sticky left-0 z-10 w-36 bg-background p-3 max-md:w-24 max-md:min-w-24 max-md:p-2" />
@@ -240,7 +255,11 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
                               data-remove-compare
                               onClick={() => {
                                 refocus.current = i;
+                                const before = ids;
                                 go(ids.filter((x) => x !== id));
+                                toast(`Removed ${b?.project.name ?? "project"} from comparison`, {
+                                  action: { label: "Undo", onClick: () => go(before) },
+                                });
                               }}
                             >
                               <XIcon />
@@ -320,7 +339,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
                   );
                 })}
                 {row("Quarterly filings", (_, i) =>
-                  filingCell(details[i]?.data?.detail, !!details[i]?.isPending, (d) => {
+                  filingCell(details[i], (d) => {
                     const f = filingSummary(d);
                     return (
                       <span className="flex flex-wrap items-center gap-1.5">
@@ -331,7 +350,7 @@ export default function CompareProjects({ ids }: { ids: number[] }) {
                   }),
                 )}
                 {row("Annual filings", (_, i) =>
-                  filingCell(details[i]?.data?.detail, !!details[i]?.isPending, (d) => `${filingSummary(d).annual} filed`),
+                  filingCell(details[i], (d) => `${filingSummary(d).annual} filed`),
                 )}
                 {row("Address", (b) => b.project.address ?? NOT_AVAILABLE)}
                 {row("RERA number", (b) => <span className="break-all font-mono text-xs">{b.regNo}</span>)}

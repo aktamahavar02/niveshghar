@@ -59,8 +59,8 @@ function LoanLimits() {
         <div className="flex max-w-3xl flex-col gap-2 text-muted-foreground">
           <p>
             Set a down payment below the minimum and the calculator shows how much more you need to find. For example,
-            on a ₹3.5 crore agreement the bank lends at most ₹2.625 crore, so you need at least ₹87.5 lakh. With ₹84
-            lakh down, the other ₹3.5 lakh must come from savings or another loan, such as a personal loan, usually
+            on a ₹3.5&nbsp;crore agreement the bank lends at most ₹2.625&nbsp;crore, so you need at least ₹87.5&nbsp;lakh.
+            With ₹84&nbsp;lakh down, the other ₹3.5&nbsp;lakh must come from savings or another loan, such as a personal loan, usually
             at a higher rate.
           </p>
           <p>

@@ -50,10 +50,11 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useBack } from "@/lib/back";
+import { replaceParams } from "@/lib/url-params";
 import { trpc } from "@/utils/trpc";
 
 import {
@@ -128,7 +129,8 @@ const BLOCKS_SHOWN = 8;
 
 function UnitsCard({ inv }: { inv: Inventory | undefined }) {
   const [allBlocks, setAllBlocks] = useState(false);
-  if (!inv) {
+  // A filing with no units would read "0% booked · 0 of 0 units".
+  if (!inv || inv.total === 0) {
     return (
       <Card>
         <CardHeader>
@@ -625,8 +627,10 @@ function RegNumber({ regNo }: { regNo: string }) {
   );
 }
 
-function Loaded({ basic }: { basic: ProjectBasic }) {
-  const router = useRouter();
+const TABS = ["summary", "progress", "cost", "promoters", "documents"];
+
+function Loaded({ basic, initialTab }: { basic: ProjectBasic; initialTab: string | null }) {
+  const back = useBack("/search");
   const p = basic.project;
   const color = colorFor(p.projectType);
   const { auth, detail, refreshing, refreshFailed, retry } = useDetail(p);
@@ -638,7 +642,12 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
     return () => clearTimeout(timer);
   }, [refreshing]);
   const locked = auth === "signed-out";
-  const [tab, setTab] = useState<string>("summary");
+  const [tab, setTabState] = useState(initialTab && TABS.includes(initialTab) ? initialTab : "summary");
+  // In the URL, so a refresh or a shared link opens the same tab.
+  const setTab = (next: string) => {
+    setTabState(next);
+    replaceParams({ tab: next === "summary" ? null : next });
+  };
   const loc = hasLocation(p) && !basic.badCoordinates ? p : null;
   return (
     <div className="flex w-full flex-col gap-4 p-4">
@@ -646,10 +655,8 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
         variant="ghost"
         size="sm"
         className="self-start max-md:h-10"
-        // Opened directly (a shared link) there is nothing to go back to.
-        onClick={() =>
-          window.history.length > 1 ? router.back() : router.push("/search")
-        }
+        // Opened directly (a shared link) there is nothing in the app to go back to.
+        onClick={back}
       >
         <ArrowLeftIcon data-icon="inline-start" />
         Back
@@ -705,7 +712,7 @@ function Loaded({ basic }: { basic: ProjectBasic }) {
             <>
               {detail
                 ? `Could not refresh. Showing the copy saved on ${fmtDate(detail.fetchedAt)}.`
-                : "Could not reach GujRERA for this project's details."}
+                : "Could not load this project’s details."}
               <Button variant="outline" size="xs" className="max-md:h-10" onClick={retry}>
                 Retry
               </Button>
@@ -824,7 +831,7 @@ function PageSkeleton() {
   );
 }
 
-export default function ProjectDetails({ id }: { id: number }) {
+export default function ProjectDetails({ id, tab = null }: { id: number; tab?: string | null }) {
   const q = useQuery({
     ...trpc.rera.basic.queryOptions({ id }),
     staleTime: 5 * 60_000,
@@ -848,5 +855,5 @@ export default function ProjectDetails({ id }: { id: number }) {
       </Empty>
     );
   }
-  return <Loaded key={id} basic={q.data} />;
+  return <Loaded key={id} basic={q.data} initialTab={tab} />;
 }

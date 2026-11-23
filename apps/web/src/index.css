@@ -128,3 +128,12 @@
 .map-price-tag:hover {
   box-shadow: 0 0 0 1.5px #111827;
 }
+
+/*
+ * `viewportFit: cover` (app/layout.tsx) lets the page run under a notch or rounded corner in landscape. Each side
+ * keeps clear of it; the bottom tab bar and the phone search pad the bottom themselves.
+ */
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}

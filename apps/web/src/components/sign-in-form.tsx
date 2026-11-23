@@ -70,6 +70,8 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
                   id={field.name}
                   name={field.name}
                   autoComplete="email"
+                  spellCheck={false}
+                  autoCapitalize="none"
                   aria-invalid={field.state.meta.errors.length > 0}
                   aria-describedby={field.state.meta.errors.length > 0 ? `${field.name}-error` : undefined}
                   type="email"
@@ -114,11 +116,11 @@ export default function SignInForm({ onSwitchToSignUp }: { onSwitchToSignUp: () 
         </div>
 
         <form.Subscribe
-          selector={(state) => ({ canSubmit: state.canSubmit, isSubmitting: state.isSubmitting })}
+          selector={(state) => ({ isSubmitting: state.isSubmitting })}
         >
-          {({ canSubmit, isSubmitting }) => (
-            <Button type="submit" className="w-full" disabled={!canSubmit || isSubmitting}>
-              {isSubmitting ? "Submitting..." : "Sign In"}
+          {({ isSubmitting }) => (
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? "Signing in…" : "Sign In"}
             </Button>
           )}
         </form.Subscribe>

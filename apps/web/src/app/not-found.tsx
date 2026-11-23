@@ -11,7 +11,7 @@ export default function NotFound() {
   return (
     <Empty className="h-full">
       <EmptyHeader>
-        <EmptyTitle>Page not found</EmptyTitle>
+        <EmptyTitle as="h1">Page not found</EmptyTitle>
         <EmptyDescription>This page does not exist or has moved.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center">

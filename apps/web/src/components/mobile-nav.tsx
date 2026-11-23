@@ -94,7 +94,7 @@ export default function MobileNav() {
             ) : (
               <DropdownMenuItem render={<Link href={pathname.startsWith("/login") ? "/login" : loginHref(pathname)} />}>
                 <LogInIcon />
-                Login
+                Log in
               </DropdownMenuItem>
             )}
           </DropdownMenuGroup>

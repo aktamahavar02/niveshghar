@@ -69,7 +69,7 @@ const SAMPLE = {
     { name: "Quarterly updates", state: "ok", text: "All 11 updates due so far were filed." },
     { name: "Construction pace", state: "bad", text: "Well behind: 38% built with 71% of the time used." },
     { name: "Completion deadline", state: "warn", text: "Extended to 30 Jun 2027." },
-    { name: "Builder's earlier projects", state: "warn", text: "2 of 5 declared projects were delayed." },
+    { name: "Builder’s earlier projects", state: "warn", text: "2 of 5 declared projects were delayed." },
     { name: "How recent the data is", state: "ok", text: "Updated on RERA 6 weeks ago." },
   ] satisfies { name: string; state: State; text: string }[],
 };
@@ -79,7 +79,7 @@ const CHECKS: { name: string; icon: typeof MapIcon; text: string }[] = [
   { name: "Quarterly updates", icon: FileClockIcon, text: "Has the builder filed every update RERA asks for, on time?" },
   { name: "Construction pace", icon: HardHatIcon, text: "Is the share built keeping up with the time used?" },
   { name: "Completion deadline", icon: CalendarClockIcon, text: "Was the deadline extended, or has it passed with work left?" },
-  { name: "Builder's earlier projects", icon: Building2Icon, text: "Were they delayed, or do they have court cases or payments pending?" },
+  { name: "Builder’s earlier projects", icon: Building2Icon, text: "Were they delayed, or do they have court cases or payments pending?" },
   { name: "How recent the data is", icon: RefreshCwIcon, text: "When did the builder last update RERA?" },
 ];
 
@@ -104,7 +104,7 @@ const WAYS: { href: Route; icon: typeof MapIcon; name: string; text: string }[] 
 
 const SOURCE = [
   { title: "Filed with Gujarat RERA", text: "Every figure is what the builder (the promoter, in RERA's words) filed. The filing date is shown beside it, so you know how old it is." },
-  { title: "Not verified by us", text: "We cannot verify a filing. Read it as the builder's own statement. It is not legal or financial advice." },
+  { title: "Not verified by us", text: "We cannot verify a filing. Read it as the builder’s own statement. It is not legal or financial advice." },
   { title: "Gujarat only, for now", text: "Search, the map and the basic facts need no login. The full RERA record of a project needs a free login." },
   { title: "No buyer details", text: "No buyer's personal details are stored or shown." },
 ];
@@ -134,7 +134,7 @@ function ProjectSearch({ id, map = true, large = false }: { id: string; map?: bo
             maxLength={100}
             autoComplete="off"
             spellCheck={false}
-            placeholder="e.g. Bopal, or a RERA number"
+            placeholder="e.g. Bopal, or a RERA number…"
             className={cn(large && "text-base md:text-lg")}
           />
         </InputGroup>
@@ -301,7 +301,7 @@ export default function Landing() {
             </h1>
             <p data-enter-after style={{ "--i": 0 } as React.CSSProperties} className="max-w-2xl text-lg text-muted-foreground md:text-xl">
               Check a project before you pay the booking amount: units booked, construction progress, the RERA
-              deadline and the builder&apos;s record. Search is free. The full record needs a free login.
+              deadline and the builder’s record. Search is free. The full record needs a free login.
             </p>
           </div>
           <div data-enter-after style={{ "--i": 1 } as React.CSSProperties} className="flex w-full flex-col gap-6">
@@ -344,7 +344,7 @@ export default function Landing() {
 
       <Band
         title="First, hold the ad up to the filing"
-        text="Brochures and hoardings say what sells. The builder's RERA filing says what was declared. Here is a sample project's ad, checked line by line."
+        text="Brochures and hoardings say what sells. The builder’s RERA filing says what was declared. Here is a sample project's ad, checked line by line."
       >
         <AdVersusRecord />
       </Band>
@@ -358,7 +358,7 @@ export default function Landing() {
 
       <Band
         title="Five checks on every project"
-        text="Each project page runs the same five checks on the builder's own filings and says what it found, in one line. Missing data shows as “Not known”, never as good."
+        text="Each project page runs the same five checks on the builder’s own filings and says what it found, in one line. Missing data shows as “Not known”, never as good."
         extra={
           <ul className="flex flex-wrap gap-1.5 pt-2" aria-label="What the results mean">
             {(Object.keys(LOOK) as State[]).map((s) => {

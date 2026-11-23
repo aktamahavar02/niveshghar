@@ -11,12 +11,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { replaceParams } from "@/lib/url-params";
+import { LoadError } from "@/components/load-error";
 import { ScrollToTop } from "@/components/scroll-to-top";
 
 import { trpc } from "@/utils/trpc";
 
+import { filterParams, readUrlFilters } from "./url-filters";
 import { AREA_SHORTCUTS, PAGE_SIZE, type SortKey } from "./constants";
-import { activeFilterCount, EMPTY_FILTERS, type FilterState, toCriteria } from "./filters";
+import { activeFilterCount, clearFilters, type FilterState, toCriteria } from "./filters";
 import { readPreferences, savePreferences, setPendingPlace } from "./map-state";
 import MobileSearch from "./mobile-search";
 import ProjectRow from "./project-row";
@@ -35,7 +38,11 @@ export default function HomeList({ q }: { q: string }) {
   const router = useRouter();
   const unit = useAreaUnit();
   const [draft, setDraft] = useState(q);
-  const [remembered] = useState(readPreferences);
+  // A link naming filters or a sort wins over the ones remembered in this browser.
+  const [remembered] = useState(() => {
+    const prefs = readPreferences();
+    return { ...prefs, ...readUrlFilters(prefs) };
+  });
   const [sort, setSort] = useState<SortKey>(remembered.sort);
   const [filters, setFilters] = useState<FilterState>(remembered.filters);
   // Only narrow screens can hide the panel: wide ones have room for it beside the list.
@@ -43,7 +50,9 @@ export default function HomeList({ q }: { q: string }) {
 
   useEffect(() => {
     savePreferences({ ...readPreferences(), sort, filters });
-  }, [sort, filters]);
+    replaceParams(filterParams(filters, sort));
+    // `q`: a new search replaces the URL, which then needs these again.
+  }, [sort, filters, q]);
 
   // The URL owns the search, so back, forward and shared links land on the same results.
   useEffect(() => setDraft(q), [q]);
@@ -129,7 +138,9 @@ export default function HomeList({ q }: { q: string }) {
               value={draft}
               maxLength={100}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Area, project, promoter or RERA no."
+              placeholder="Area, project, promoter or RERA no.…"
+              autoComplete="off"
+              spellCheck={false}
               aria-label="Search projects"
             />
             {draft && (
@@ -173,12 +184,12 @@ export default function HomeList({ q }: { q: string }) {
               typeCounts={typeCounts}
               active={active}
               onChange={setFilters}
-              onClear={() => setFilters(EMPTY_FILTERS)}
+              onClear={() => clearFilters(filters, setFilters)}
               className="max-md:max-h-none lg:max-h-[calc(100vh-2rem)]"
             />
             {/* On phones the panel pushes the Filters button down the page, so it closes from here. */}
             <Button className="mt-2 w-full md:hidden" onClick={() => setPanelOpen(false)}>
-              {loading || updating ? "Loading projects…" : `Show ${matching.toLocaleString("en-IN")} projects`}
+              {loading || updating ? "Loading projects…" : `Show ${matching.toLocaleString("en-IN")} ${matching === 1 ? "project" : "projects"}`}
             </Button>
           </aside>
 
@@ -198,12 +209,12 @@ export default function HomeList({ q }: { q: string }) {
                 {(loading || updating) && <Loader2Icon className="size-3.5 shrink-0 animate-spin" aria-hidden />}
                 <span className="min-w-0">
                   {error
-                    ? `Failed to load projects: ${error.message}`
+                    ? "Could not load projects."
                     : loading || updating
                       ? "Loading projects…"
                       : summary.data?.closeMatch
-                        ? `No exact match for "${q}". Showing ${matching.toLocaleString("en-IN")} close ${matching === 1 ? "match" : "matches"}`
-                        : `${matching.toLocaleString("en-IN")} ${matching === 1 ? "project" : "projects"}${q ? ` matching "${q}"` : ""}`}
+                        ? `No exact match for “${q}”. Showing ${matching.toLocaleString("en-IN")} close ${matching === 1 ? "match" : "matches"}`
+                        : `${matching.toLocaleString("en-IN")} ${matching === 1 ? "project" : "projects"}${q ? ` matching “${q}”` : ""}`}
                   {!loading && !updating && hidden > 0 && ` · ${hidden.toLocaleString("en-IN")} hidden by filters`}
                 </span>
               </p>
@@ -218,10 +229,19 @@ export default function HomeList({ q }: { q: string }) {
                   <Skeleton key={i} className="h-20 w-full" />
                 ))}
               </div>
-            ) : items.length === 0 && !error ? (
+            ) : items.length === 0 && error ? (
+              <LoadError
+                message="Could not load projects."
+                retrying={summary.isFetching || list.isFetching}
+                onRetry={() => {
+                  if (summary.isError) void summary.refetch();
+                  if (list.isError) void list.refetch();
+                }}
+              />
+            ) : items.length === 0 ? (
               <Empty className="border">
                 <EmptyHeader>
-                  <EmptyTitle>{q ? `No projects match "${q}"` : "No projects found"}</EmptyTitle>
+                  <EmptyTitle>{q ? `No projects match “${q}”` : "No projects found"}</EmptyTitle>
                   <EmptyDescription>
                     {hidden > 0
                       ? "Every match is hidden by the filters."
@@ -229,7 +249,7 @@ export default function HomeList({ q }: { q: string }) {
                   </EmptyDescription>
                 </EmptyHeader>
                 {hidden > 0 && (
-                  <Button variant="outline" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+                  <Button variant="outline" size="sm" onClick={() => clearFilters(filters, setFilters)}>
                     Clear filters
                   </Button>
                 )}

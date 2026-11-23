@@ -18,13 +18,15 @@ import { cn } from "@niveshghar/ui/lib/utils";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { GitCompareIcon, Loader2Icon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useDebounced } from "@/components/properties/use-debounced";
 import { ScrollToTop } from "@/components/scroll-to-top";
+import { replaceParams } from "@/lib/url-params";
 import { trpc } from "@/utils/trpc";
 
 import { MAX_COMPARED_DEVELOPERS } from "./constants";
+import type { DevelopersListState } from "./list-state";
 
 
 const SORTS: { value: DeveloperSort; label: string }[] = [
@@ -116,11 +118,15 @@ function Row({
 }
 
 /** Every developer with a project on GujRERA, searchable, with up to three picked for comparison. */
-export default function DevelopersList() {
-  const [text, setText] = useState("");
+export default function DevelopersList({ initial }: { initial: DevelopersListState }) {
+  const [text, setText] = useState(initial.q);
   const query = useDebounced(text.trim(), 300);
-  const [sort, setSort] = useState<DeveloperSort>("projects");
-  const [picked, setPicked] = useState<number[]>([]);
+  const [sort, setSort] = useState<DeveloperSort>(initial.sort);
+  const [picked, setPicked] = useState<number[]>(initial.picked);
+  // In the URL, so Back from a profile or the compare page comes back to the same search, sort and picks.
+  useEffect(() => {
+    replaceParams({ q: query || null, sort: sort === "projects" ? null : sort, pick: picked.join(",") || null });
+  }, [query, sort, picked]);
 
   const list = useInfiniteQuery(
     trpc.developer.list.infiniteQueryOptions(
@@ -151,7 +157,9 @@ export default function DevelopersList() {
               value={text}
               maxLength={100}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Developer or firm name"
+              placeholder="Developer or firm name, e.g. Shivalik…"
+              autoComplete="off"
+              spellCheck={false}
               aria-label="Search developers"
             />
             {text && (
@@ -186,7 +194,7 @@ export default function DevelopersList() {
             ? `Failed to load developers: ${list.error.message}`
             : list.isPending
               ? "Loading developers…"
-              : `${total.toLocaleString("en-IN")} ${total === 1 ? "developer" : "developers"}${query ? ` matching "${query}"` : ""}`}
+              : `${total.toLocaleString("en-IN")} ${total === 1 ? "developer" : "developers"}${query ? ` matching “${query}”` : ""}`}
         </p>
 
         {list.isPending ? (
@@ -195,11 +203,15 @@ export default function DevelopersList() {
               <Skeleton key={i} className="h-20 w-full" />
             ))}
           </div>
-        ) : items.length === 0 && !list.error ? (
+        ) : items.length === 0 && list.error ? (
+          <Button variant="outline" size="sm" className="self-start max-md:h-10" disabled={list.isFetching} onClick={() => void list.refetch()}>
+            Retry
+          </Button>
+        ) : items.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>
-              <EmptyTitle>{query ? `No developers match "${query}"` : "No developers yet"}</EmptyTitle>
-              <EmptyDescription>Try part of the firm name, without words like "Pvt" or "LLP".</EmptyDescription>
+              <EmptyTitle>{query ? `No developers match “${query}”` : "No developers yet"}</EmptyTitle>
+              {query && <EmptyDescription>Try part of the firm name, without words like “Pvt” or “LLP”.</EmptyDescription>}
             </EmptyHeader>
           </Empty>
         ) : (

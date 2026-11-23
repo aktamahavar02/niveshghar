@@ -76,11 +76,12 @@ function NameForm({ user }: { user: { name: string; email: string; image?: strin
                   autoComplete="name"
                   value={field.state.value}
                   aria-invalid={field.state.meta.errors.length > 0}
+                  aria-describedby={field.state.meta.errors.length > 0 ? `${field.name}-error` : undefined}
                   onBlur={field.handleBlur}
                   onChange={(e) => field.handleChange(e.target.value)}
                 />
-                {field.state.meta.errors.map((error) => (
-                  <p key={error?.message} className="text-xs text-destructive">
+                {field.state.meta.errors.map((error, i) => (
+                  <p key={error?.message} id={i === 0 ? `${field.name}-error` : undefined} className="text-xs text-destructive">
                     {error?.message}
                   </p>
                 ))}

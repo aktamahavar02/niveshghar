@@ -113,7 +113,8 @@ export default function PlaceSearch({ onPick, onClear }: { onPick: (place: Place
               onFocus={() => setOpen(true)}
               onBlur={() => setOpen(false)}
               onKeyDown={onKeyDown}
-              placeholder="Go to a place in Gujarat"
+              placeholder="Go to a place, e.g. Bopal…"
+              spellCheck={false}
               aria-label="Go to a place in Gujarat"
               role="combobox"
               aria-autocomplete="list"

@@ -47,7 +47,12 @@ export function ScrollToTop({ className }: { className?: string }) {
           className={cn("pointer-events-auto absolute right-4 bottom-4 rounded-full shadow-md max-md:size-11", className)}
           onClick={() => {
             const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            box.current?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+            const el = box.current;
+            if (!el) return;
+            // This button goes away at the top; focus moves to the box first, so it is not lost with it.
+            if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+            el.focus({ preventScroll: true });
+            el.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
           }}
         >
           <ArrowUpIcon />

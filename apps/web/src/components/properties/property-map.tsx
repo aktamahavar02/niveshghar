@@ -4,7 +4,7 @@ import { cn } from "@niveshghar/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { contains, distanceKm, fitView, shiftedCenter } from "@/components/map/geo";
+import { contains, distanceKm, fitView, screenPoint, shiftedCenter } from "@/components/map/geo";
 import MapCanvas from "@/components/map/map-canvas";
 import { useMapProvider } from "@/components/map/provider";
 import type { Bounds, LatLng, MapCamera, MapMarker, SettledView } from "@/components/map/types";
@@ -80,6 +80,8 @@ function FitOnce({
 const FOCUS_ZOOM = 16;
 /** Width of the preview card on the right; the project is centred in the free space beside it. */
 const PREVIEW_WIDTH = 344;
+/** How far inside the uncovered area a picked project must be for the map to stay put, clear of the controls. */
+const CLEAR_MARGIN = 56;
 /** The hover card is w-72 (288px); its height is about 170px with a two-line promoter. */
 const HOVER_SIZE = { width: 288, height: 170 };
 const HOVER_GAP = 16;
@@ -96,18 +98,26 @@ function hoverPosition(at: { x: number; y: number }, map: { width: number; heigh
 /**
  * When the user picks a project, fly to it in one continuous move: up and out, across, then down onto it,
  * so the eye can follow the whole way. The project ends up in the middle of the part of the map the preview
- * card does not cover. Restoring a saved selection never moves the map (`focus` stays null then). Picking
- * another project mid-flight starts a new flight from where the camera is.
+ * card does not cover. A project already in plain view, close enough to see its streets, stays where it is:
+ * sliding a pin away from the pointer that just clicked it looks like the map jumped. Restoring a saved
+ * selection never moves the map (`focus` stays null then). Picking another project mid-flight starts a new
+ * flight from where the camera is.
  */
 function GlideToFocus({ camera, focus }: { camera: MapCamera | null; focus: LatLng | null }) {
   useEffect(() => {
     if (!camera || !focus) return;
     const view = camera.getView();
-    const zoom = Math.min(camera.getMaxZoom(), Math.max(view.zoom, FOCUS_ZOOM));
-    // Shift the centre so the project sits in the middle of the uncovered area: left of the card on wide
-    // screens, above the bottom sheet (up to 75% of the map tall) on phones.
     const size = camera.getSize();
     const phone = window.matchMedia("(max-width: 767px)").matches;
+    if (view.zoom >= FOCUS_ZOOM) {
+      const at = screenPoint(focus, view, size);
+      // The uncovered area: left of the card on wide screens, above the bottom sheet (up to 75% tall) on phones.
+      const right = phone ? size.width : size.width - PREVIEW_WIDTH;
+      const bottom = phone ? size.height * 0.25 : size.height;
+      if (at.x >= CLEAR_MARGIN && at.x <= right - CLEAR_MARGIN && at.y >= CLEAR_MARGIN && at.y <= bottom - CLEAR_MARGIN) return;
+    }
+    const zoom = Math.min(camera.getMaxZoom(), Math.max(view.zoom, FOCUS_ZOOM));
+    // Shift the centre so the project sits in the middle of the uncovered area.
     const center = phone
       ? shiftedCenter(focus, zoom, 0, size.height * 0.35)
       : shiftedCenter(focus, zoom, PREVIEW_WIDTH / 2);
@@ -248,7 +258,7 @@ export default function PropertyMap({
     markers.push({ id: String(selected.id), lat: selected.lat, lng: selected.lng, color: RING_COLOR, kind: "ring" });
   }
 
-  const outlines = visible.flatMap((p) => {
+  const outlines = !layers.outlines ? [] : visible.flatMap((p) => {
     const path = polygons[p.id];
     return path ? [{ id: String(p.id), path, color: colorFor(p.projectType) }] : [];
   });
@@ -358,7 +368,7 @@ export default function PropertyMap({
             <dt className="text-muted-foreground">Units sold</dt>
             <dd className="font-semibold">
               {inventory[hover.p.id]
-                ? `${inventory[hover.p.id]!.booked}/${inventory[hover.p.id]!.total} (${soldPercent(inventory[hover.p.id])}%)`
+                ? `${inventory[hover.p.id]!.booked.toLocaleString("en-IN")}/${inventory[hover.p.id]!.total.toLocaleString("en-IN")} (${soldPercent(inventory[hover.p.id])}%)`
                 : "—"}
             </dd>
           </dl>

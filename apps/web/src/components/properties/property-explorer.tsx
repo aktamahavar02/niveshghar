@@ -16,9 +16,10 @@ import {
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
+import { replaceParams } from "@/lib/url-params";
 import { trpc } from "@/utils/trpc";
 
 import {
@@ -29,7 +30,7 @@ import {
 } from "./constants";
 import {
   activeFilterCount,
-  EMPTY_FILTERS,
+  clearFilters,
   type FilterState,
   toCriteria,
 } from "./filters";
@@ -42,6 +43,7 @@ import {
   scopeFor,
   setPendingPlace,
 } from "./map-state";
+import { filterParams, readUrlFilters } from "./url-filters";
 import MobileSearch from "./mobile-search";
 import PlaceSearch, { type Place } from "./place-search";
 import { boundsOf } from "@/components/map/geo";
@@ -86,10 +88,15 @@ export default function PropertyExplorer({
   const signedIn = !!session;
   const [draft, setDraft] = useState(q);
   // This component only runs in the browser (see property-map-loader), so storage is safe to read here.
-  const [remembered] = useState(readPreferences);
+  // A link naming filters or a sort wins over the ones remembered in this browser.
+  const [remembered] = useState(() => {
+    const prefs = readPreferences();
+    return { ...prefs, ...readUrlFilters(prefs) };
+  });
   const [collapsed, setCollapsed] = useState(remembered.collapsed);
   // Phones show the list or the map, not both. Saved projects start on the list, the map on the map.
   const [mobileList, setMobileList] = useState(savedMode);
+  const [previewFocus, setPreviewFocus] = useState(false);
   // Saved projects open as a plain list; the map beside it is opt-in and remembered on this device.
   const [savedMap, setSavedMap] = useState(readSavedMap);
   const listOnly = savedMode && !savedMap;
@@ -116,9 +123,10 @@ export default function PropertyExplorer({
   const [view, setView] = useState<View | null>(null);
   const debouncedView = useDebounced(view, 300);
   const scope = scopeFor(mode, q);
-  const [selectedId, setSelectedId] = useState(
-    () => readSlot(scope).selectedId ?? null,
-  );
+  const [selectedId, setSelectedId] = useState(() => {
+    const linked = Number(new URLSearchParams(window.location.search).get("project"));
+    return Number.isInteger(linked) && linked > 0 ? linked : (readSlot(scope).selectedId ?? null);
+  });
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null);
   // The last project picked: it may be in neither the page of the list nor the map's groups.
   const [picked, setPicked] = useState<MapPick | null>(null);
@@ -130,8 +138,20 @@ export default function PropertyExplorer({
     savePreferences({ collapsed, sort, panelOpen, filters });
   }, [collapsed, sort, panelOpen, filters]);
 
-  // Each search, the whole map and the Saved tab keep their own open project.
-  useEffect(() => setSelectedId(readSlot(scope).selectedId ?? null), [scope]);
+  // Filters, sort and the open project in the URL, so a refresh, Back or a shared link shows the same.
+  useEffect(() => {
+    replaceParams({ ...filterParams(filters, sort), project: selectedId != null ? String(selectedId) : null });
+    // `q`: a new search replaces the URL, which then needs these again.
+  }, [filters, sort, selectedId, q]);
+
+  // Each search, the whole map and the Saved tab keep their own open project. Not on the first render, where a
+  // project named in the URL may already be open.
+  const slotScope = useRef(scope);
+  useEffect(() => {
+    if (slotScope.current === scope) return;
+    slotScope.current = scope;
+    setSelectedId(readSlot(scope).selectedId ?? null);
+  }, [scope]);
 
   // A place belongs to the open map. Coming back to it from a search must not fly there again,
   // unless one was picked on the way here.
@@ -219,6 +239,8 @@ export default function PropertyExplorer({
   const select = (p: MapPick) => {
     setSelectedId(p.id);
     setPicked(p);
+    // On a phone the list goes away with the row that had focus, so the preview takes it.
+    setPreviewFocus(mobileList && window.matchMedia("(max-width: 767px)").matches);
     setMobileList(false);
     if (p.lat != null && p.lng != null) setFocus({ lat: p.lat, lng: p.lng });
     patchSlot(scope, { selectedId: p.id });
@@ -272,6 +294,13 @@ export default function PropertyExplorer({
         loading={loading}
         fetching={updating}
         error={error}
+        onRetry={() => {
+          if (savedMode) void savedQuery.refetch();
+          else {
+            if (search.isError) void search.refetch();
+            if (list.isError) void list.refetch();
+          }
+        }}
         query={draft}
         onQueryChange={setDraft}
         onQuerySubmit={submit}
@@ -279,7 +308,7 @@ export default function PropertyExplorer({
         sort={sort}
         filters={filters}
         onFiltersChange={setFilters}
-        onClearFilters={() => setFilters(EMPTY_FILTERS)}
+        onClearFilters={() => clearFilters(filters, setFilters)}
         activeFilters={activeFilterCount(filters, unit)}
         panelOpen={panelOpen}
         onPanelOpenChange={setPanelOpen}
@@ -364,6 +393,7 @@ export default function PropertyExplorer({
             key={selectedId}
             id={selectedId}
             onClose={closePreview}
+            takeFocus={previewFocus}
           />
         )}
         {updating && (
@@ -468,7 +498,7 @@ export default function PropertyExplorer({
               typeCounts={typeCounts}
               active={activeFilterCount(filters, unit)}
               onChange={setFilters}
-              onClear={() => setFilters(EMPTY_FILTERS)}
+              onClear={() => clearFilters(filters, setFilters)}
             />
             <div className="border-t p-3">
               <Button size="lg" className="h-12 w-full text-sm" onClick={() => setFilterSheet(false)}>

@@ -17,6 +17,8 @@ import { GitCompareIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide
 import { ScrollToTop } from "@/components/scroll-to-top";
 import Link from "next/link";
 
+import { LoadError } from "@/components/load-error";
+
 import { type InventoryMap, MAX_COMPARED, PAGE_SIZE, type SortKey } from "./constants";
 import { LoginPrompt } from "./detail-tabs";
 import type { FilterState } from "./filters";
@@ -37,6 +39,8 @@ type Props = {
   /** A new map view or filter is being loaded; the previous results stay on screen meanwhile. */
   fetching: boolean;
   error: string | null;
+  /** Tries the failed load again. */
+  onRetry: () => void;
   query: string;
   onQueryChange: (q: string) => void;
   sort: SortKey;
@@ -87,17 +91,17 @@ export default function PropertySidebar(props: Props) {
   const searching = props.searchTerm.length > 0;
   const status =
     (error
-      ? `Failed to load data: ${error}`
+      ? "Could not load projects."
       : loading
         ? "Loading projects…"
         : savedMode
           ? props.needsLogin
             ? "Login required"
-            : `${matching} of ${total} saved`
+            : `${matching.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} saved`
           : props.closeMatch
-            ? `No exact match for "${props.searchTerm}". Showing ${total} close ${total === 1 ? "match" : "matches"}${props.fetching ? " · updating…" : ""}`
-            : `${matching} of ${total} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`) +
-    (flaggedCount > 0 ? ` · ${flaggedCount} without map location` : "");
+            ? `No exact match for “${props.searchTerm}”. Showing ${total.toLocaleString("en-IN")} close ${total === 1 ? "match" : "matches"}${props.fetching ? " · updating…" : ""}`
+            : `${matching.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} ${props.browsing ? "in this map view" : "matching"}${props.fetching ? " · updating…" : ""}`) +
+    (flaggedCount > 0 ? ` · ${flaggedCount.toLocaleString("en-IN")} without map location` : "");
 
   return (
     <aside
@@ -141,7 +145,9 @@ export default function PropertySidebar(props: Props) {
                 <InputGroupInput
                   value={query}
                   onChange={(e) => props.onQueryChange(e.target.value)}
-                  placeholder={savedMode ? "Search saved properties" : "Search project, promoter, address, RERA no."}
+                  placeholder={savedMode ? "Search saved properties…" : "Search project, promoter, address, RERA no.…"}
+                  autoComplete="off"
+                  spellCheck={false}
                   aria-label="Search projects"
                   maxLength={100}
                 />
@@ -175,7 +181,8 @@ export default function PropertySidebar(props: Props) {
                   {status}
                 </p>
               )}
-              {savedMode && total >= 2 && (
+              {/* `matching`, not `total`: the ids come from the list as the search box narrows it. */}
+              {savedMode && matching >= 2 && (
                 <Button
                   variant="outline"
                   nativeButton={false}
@@ -183,7 +190,7 @@ export default function PropertySidebar(props: Props) {
                   render={<Link href={`/compare?ids=${results.slice(0, MAX_COMPARED).map((p) => p.id).join(",")}`} />}
                 >
                   <GitCompareIcon data-icon="inline-start" />
-                  {total > MAX_COMPARED ? `Compare first ${MAX_COMPARED}` : "Compare"}
+                  {matching > MAX_COMPARED ? `Compare first ${MAX_COMPARED}` : "Compare"}
                 </Button>
               )}
               <div className={savedMode ? "w-40 shrink-0" : "min-w-0 flex-1"}>
@@ -207,7 +214,7 @@ export default function PropertySidebar(props: Props) {
             {!savedMode && <p className="text-xs text-muted-foreground">{status}</p>}
             {!savedMode && !loading && !error && props.hiddenByFilters > 0 && (
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                {props.hiddenByFilters} hidden by filters
+                {props.hiddenByFilters.toLocaleString("en-IN")} hidden by filters
                 <Button variant="link" size="xs" className="h-auto p-0" onClick={props.onClearFilters}>
                   Clear filters
                 </Button>
@@ -218,8 +225,10 @@ export default function PropertySidebar(props: Props) {
           <ScrollArea className="min-h-0 flex-1">
             {props.needsLogin ? (
               <div className={cn("p-3", props.wide && "p-4")}>
-                <LoginPrompt title="Login to see your saved properties" description="Save properties from the map and find them here." />
+                <LoginPrompt title="Log in to see your saved properties" description="Save properties from the map and find them here." />
               </div>
+            ) : error && results.length === 0 ? (
+              <LoadError className={cn("p-3", props.wide && "p-4")} message="Could not load projects." onRetry={props.onRetry} retrying={props.fetching} />
             ) : loading ? (
               <div className={cn("flex flex-col gap-2 p-3", props.wide && "p-4")}>
                 {Array.from({ length: 8 }, (_, i) => (
@@ -235,7 +244,7 @@ export default function PropertySidebar(props: Props) {
                       : searching && [...props.searchTerm.replace(/[^\p{L}\p{N}]/gu, "")].length < 2
                         ? "Type a little more"
                         : searching && total === 0
-                          ? `No projects match "${props.searchTerm}"`
+                          ? `No projects match “${props.searchTerm}”`
                           : "No projects found"}
                   </EmptyTitle>
                   <EmptyDescription>
@@ -267,7 +276,7 @@ export default function PropertySidebar(props: Props) {
                 {left > 0 && (
                   <li className="p-3">
                     <Button variant="outline" size="sm" className="w-full" disabled={props.loadingMore} onClick={props.onShowMore}>
-                      {props.loadingMore ? "Loading…" : `Show ${Math.min(PAGE_SIZE, left)} more · ${left} left`}
+                      {props.loadingMore ? "Loading…" : `Show ${Math.min(PAGE_SIZE, left)} more · ${left.toLocaleString("en-IN")} left`}
                     </Button>
                   </li>
                 )}

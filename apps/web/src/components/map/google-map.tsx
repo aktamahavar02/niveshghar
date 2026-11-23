@@ -5,6 +5,8 @@ import { env } from "@niveshghar/env/web";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { useEffect, useRef, useState } from "react";
 
+import { LoadError } from "@/components/load-error";
+
 import { clusterLabel, clusterRadius, flightPath, pixelDistance } from "./geo";
 import type { CameraView, MapCamera, MapCanvasProps, MapMarker, SettledView } from "./types";
 import { MY_LOCATION_COLOR } from "./types";
@@ -470,9 +472,13 @@ export default function GoogleMap(props: MapCanvasProps) {
       <div ref={box} className="h-full w-full" />
       {!map && !failed && <Skeleton className="absolute inset-0" />}
       {failed && (
-        <p role="alert" className="absolute inset-0 flex items-center justify-center bg-muted p-4 text-center text-sm">
-          Google Maps could not load. Check your connection and try again.
-        </p>
+        // Google's loader keeps a failed load for the life of the page, so trying again means reloading it.
+        <LoadError
+          className="absolute inset-0 flex-col justify-center bg-muted p-4 text-center"
+          message="Google Maps could not load. Check your connection."
+          retryLabel="Reload page"
+          onRetry={() => window.location.reload()}
+        />
       )}
     </div>
   );

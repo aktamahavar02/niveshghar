@@ -108,15 +108,16 @@ export function useDetail(p: Property): DetailState {
   return {
     auth: "signed-in",
     detail: saved ?? (fetching ? undefined : null),
-    refreshing: refresh.isFetching,
-    refreshFailed: refresh.isError,
-    retry: () => void refresh.refetch(),
+    refreshing: refresh.isFetching || (view.isError && view.isFetching),
+    // Loading the saved copy can fail too; it then needs the same Retry as a failed GujRERA fetch.
+    refreshFailed: refresh.isError || (view.isError && !view.isFetching),
+    retry: () => void (view.isError ? view.refetch() : refresh.refetch()),
   };
 }
 
 export function LoginPrompt({
   className,
-  title = "Login to see more details",
+  title = "Log in to see more details",
   description = "Stage-wise progress, RERA compliance, promoter, documents and unit-wise booking are available after you log in.",
 }: {
   title?: string;
@@ -133,7 +134,7 @@ export function LoginPrompt({
       <CardContent>
         <Button size="sm" nativeButton={false} render={<Link href={loginHref(pathname)} />}>
           <LogInIcon data-icon="inline-start" />
-          Login
+          Log in
         </Button>
       </CardContent>
     </Card>
@@ -433,8 +434,9 @@ export function DocumentsTab({ d }: { d: ProjectDetail | null | undefined }) {
             <CardDescription>Occupation / BU certificate</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {(allPermissions ? d.permissions : d.permissions.slice(0, LIST_SHOWN)).map((x) => (
-              <div key={x.block} className="flex flex-col gap-2">
+            {(allPermissions ? d.permissions : d.permissions.slice(0, LIST_SHOWN)).map((x, i) => (
+              // Blocks can be blank or repeated in the filings.
+              <div key={`${x.block}-${i}`} className="flex flex-col gap-2">
                 <dl className="grid grid-cols-2 gap-4">
                   <Row label="Block">{x.block || "—"}</Row>
                   <Row label="Received on">{fmtDate(x.date)}</Row>
@@ -567,9 +569,9 @@ function People({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {title}
-      </h4>
+      </h3>
       {list.length === 0 ? (
         <p className="text-sm text-muted-foreground">Not available</p>
       ) : (
@@ -698,7 +700,7 @@ export function PromotersTab({ d }: { d: ProjectDetail | null | undefined }) {
       {d.previous.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Promoter's earlier projects</CardTitle>
+            <CardTitle>Promoter’s earlier projects</CardTitle>
             <CardDescription>
               Declared in the registration filing
             </CardDescription>
@@ -927,7 +929,7 @@ function TrendChart({ points }: { points: ProjectDetail["trend"] }) {
             />
           )}
           {points.map((pt, i) => (
-            <g key={pt.label}>
+            <g key={i}>
               <circle
                 cx={x(i)}
                 cy={y(pt.value)}
@@ -990,8 +992,8 @@ function Stages({ d }: { d: ProjectDetail }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        {blocks.map((b) => (
-          <div key={b.name} className="flex flex-col gap-3">
+        {blocks.map((b, i) => (
+          <div key={`${b.name}-${i}`} className="flex flex-col gap-3">
             {(blocks.length > 1 || b.progress != null) && (
               <div className="flex flex-col gap-0.5">
                 <div className="flex items-center justify-between text-sm font-medium">
@@ -1257,8 +1259,11 @@ const unitText = (u: Unit, unit: AreaUnit) =>
 
 function UnitGrid({ d }: { d: ProjectDetail }) {
   const unit = useAreaUnit();
-  const [picked, setPicked] = useState<Unit | null>(null);
+  // By block and flat, not by object: a refetch brings new objects for the same units.
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
   if (d.units.length === 0) return null;
+  const keyOf = (u: Unit) => `${u.block}-${u.flat}`;
+  const picked = d.units.find((u) => keyOf(u) === pickedKey) ?? null;
   const booked = d.units.filter((u) => u.booked).length;
   const byBlock = new Map<string, ProjectDetail["units"]>();
   for (const u of d.units)
@@ -1276,22 +1281,22 @@ function UnitGrid({ d }: { d: ProjectDetail }) {
         {[...byBlock].map(([block, units]) => (
           <div key={block} className="flex flex-col gap-1.5">
             {byBlock.size > 1 && (
-              <h4 className="text-xs font-medium text-muted-foreground">
+              <h3 className="text-xs font-medium text-muted-foreground">
                 {block ? `Block ${block}` : "Other units"}
-              </h4>
+              </h3>
             )}
             <div className="flex flex-wrap gap-1">
               {units.map((u) => (
                 <button
                   type="button"
-                  key={`${u.block}-${u.flat}`}
-                  aria-pressed={picked === u}
-                  onClick={() => setPicked(picked === u ? null : u)}
+                  key={keyOf(u)}
+                  aria-pressed={pickedKey === keyOf(u)}
+                  onClick={() => setPickedKey(pickedKey === keyOf(u) ? null : keyOf(u))}
                   title={unitText(u, unit)}
                   className={cn(
                     "flex h-6 min-w-9 items-center justify-center px-1 text-[10px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-8 max-md:min-w-10",
                     u.booked ? "bg-primary text-primary-foreground" : "border bg-background text-muted-foreground",
-                    picked === u && "ring-2 ring-ring ring-offset-1 ring-offset-background",
+                    pickedKey === keyOf(u) && "ring-2 ring-ring ring-offset-1 ring-offset-background",
                   )}
                 >
                   {u.flat}

@@ -476,11 +476,14 @@ function listedPrices(basic: ProjectBasic) {
  * The Summary tab's preview: the EMI and cash needed at the calculator's starting values, at the lowest listed
  * price, with a button to the Cost tab.
  */
+/** The down payment both the preview and the calculator start at: 20%, or the bank's minimum when that is more. */
+const startDownPct = (price: number) => Math.max(DEFAULTS.downPct, Math.round((1 - maxLoanShare(price)) * 100));
+
 export function CostPreview({ basic, onOpen, className }: { basic: ProjectBasic; onOpen: () => void; className?: string }) {
   const { lo } = listedPrices(basic);
   const commercial = basic.project.projectType === "Commercial";
   const price = lo ?? 0;
-  const down = Math.max(DEFAULTS.downPct, Math.round((1 - maxLoanShare(price)) * 100));
+  const down = startDownPct(price);
   const cost = buyingCost({ price, commercial, womenOnly: false, ready: (basic.progress?.overall ?? 0) >= 100 });
   const l = loanSummary(price * (1 - down / 100), DEFAULTS.rate, DEFAULTS.years);
   return (
@@ -540,12 +543,14 @@ export default function CostCard({
   const priceMin = lo != null ? Math.max(LAKH, Math.floor(lo / 2 / LAKH) * LAKH) : 5 * LAKH;
   const priceMax = hi != null ? Math.ceil((hi * 3) / LAKH) * LAKH : 5_00 * LAKH;
 
+  const startPrice = lo ?? start?.price ?? FALLBACK_PRICE;
   const initial = {
-    price: lo ?? start?.price ?? FALLBACK_PRICE,
+    price: startPrice,
     cashPct: start?.cashPct ?? 0,
     planMode: "down" as PlanMode,
     ownCash: OWN_CASH_DEFAULT,
-    downPct: DEFAULTS.downPct as number,
+    // The same start as the Summary preview, so "Open cost calculator" shows the EMI the preview did.
+    downPct: startDownPct(startPrice),
     downMode: "pct" as DownMode,
     downFixed: 0,
     feePct: FEE_DEFAULT_PCT as number,
@@ -982,7 +987,7 @@ export default function CostCard({
         )}
 
         {cash > 0 && (
-          <Alert variant="destructive" className="md:col-span-2">
+          <Alert variant="destructive" role="status" className="md:col-span-2">
             <TriangleAlertIcon />
             <AlertTitle>Cash outside the agreement is not legal, and the risk is yours</AlertTitle>
             <AlertDescription>
@@ -995,7 +1000,7 @@ export default function CostCard({
                 {hasOther && (
                   <li>
                     A top-up or personal loan taken for another stated purpose, such as furniture or renovation, cannot
-                    be used for this payment under the loan&apos;s terms.
+                    be used for this payment under the loan’s terms.
                   </li>
                 )}
                 <li>

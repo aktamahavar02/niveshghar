@@ -26,7 +26,8 @@
   --warning: oklch(0.56 0.13 65);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  /* Focus rings need 3:1 against the page: neutral-500 on white, neutral-400 on near-black. */
+  --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.809 0.105 251.813);
   --chart-2: oklch(0.623 0.214 259.815);
   --chart-3: oklch(0.546 0.245 262.881);
@@ -63,7 +64,7 @@
   --warning: oklch(0.8 0.14 80);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.809 0.105 251.813);
   --chart-2: oklch(0.623 0.214 259.815);
   --chart-3: oklch(0.546 0.245 262.881);
@@ -132,5 +133,21 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/*
+ * Visitors who ask for less motion get none from CSS: tw-animate-css's enter/exit animations (popovers, menus,
+ * tooltips, dialogs), skeleton pulses, spinners and transitions all finish at once. Effects that move on purpose
+ * already check the same setting themselves.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

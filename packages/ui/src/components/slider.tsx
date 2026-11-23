@@ -46,8 +46,13 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
-            getAriaLabel={thumbLabel ? () => thumbLabel : undefined}
-            className="relative block size-3 shrink-0 rounded-none border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-1 focus-visible:ring-1 focus-visible:outline-hidden active:ring-1 disabled:pointer-events-none disabled:opacity-50"
+            // With two thumbs, each says which end of the range it sets.
+            getAriaLabel={
+              thumbLabel
+                ? () => (_values.length === 2 ? `${index === 0 ? "Minimum" : "Maximum"} ${thumbLabel.toLowerCase()}` : thumbLabel)
+                : undefined
+            }
+            className="relative block size-3 shrink-0 rounded-none border border-ring bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden active:ring-1 disabled:pointer-events-none disabled:opacity-50"
           />
         ))}
       </SliderPrimitive.Control>

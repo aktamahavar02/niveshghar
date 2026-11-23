@@ -23,7 +23,7 @@ export default function TrackRecordCard({ promoterId, className }: { promoterId:
       <CardHeader>
         <CardTitle>Developer track record</CardTitle>
         <CardDescription>
-          {d.name} · {d.record.projects === 1 ? "this is its only RERA project" : `${d.record.projects} RERA projects`}
+          {d.name} · {d.record.projects === 1 ? "this is its only RERA project" : `${d.record.projects.toLocaleString("en-IN")} RERA projects`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

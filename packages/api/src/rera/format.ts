@@ -35,11 +35,11 @@ export const gujreraFileUrl = (uid: string) => `https://gujrera.gujarat.gov.in/v
 
 export const inr = (n: number | null) => (n == null ? "—" : `₹${n.toLocaleString("en-IN")}`);
 
-/** Compact Indian format: ₹82.8 L, ₹1.2 Cr. */
+/** Compact Indian format: ₹82.8 L, ₹1.2 Cr. A no-break space keeps the number and unit on one line. */
 export function inrCompact(n: number | null | undefined): string {
   if (n == null || n <= 0) return "—";
-  if (n >= 1e7) return `₹${+(n / 1e7).toFixed(2)} Cr`;
-  if (n >= 1e5) return `₹${+(n / 1e5).toFixed(1)} L`;
+  if (n >= 1e7) return `₹${+(n / 1e7).toFixed(2)}\u00a0Cr`;
+  if (n >= 1e5) return `₹${+(n / 1e5).toFixed(1)}\u00a0L`;
   return `₹${Math.round(n).toLocaleString("en-IN")}`;
 }
 

@@ -1,5 +1,6 @@
 "use client";
 import { ScrollX } from "@/components/scroll-x";
+import { LoadError } from "@/components/load-error";
 import { Button } from "@niveshghar/ui/components/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@niveshghar/ui/components/empty";
 import { Skeleton } from "@niveshghar/ui/components/skeleton";
@@ -19,12 +20,18 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
     staleTime: 5 * 60_000,
   });
 
-  if (ids.length < 2) {
+  const developers = q.data ?? [];
+  // Unknown or removed ids in the link can leave fewer than two to set side by side.
+  if (ids.length < 2 || (q.isSuccess && developers.length < 2)) {
     return (
       <Empty className="h-full">
         <EmptyHeader>
           <EmptyTitle>Pick developers to compare</EmptyTitle>
-          <EmptyDescription>Tick two or three developers in the list, then press Compare.</EmptyDescription>
+          <EmptyDescription>
+            {ids.length < 2
+              ? "Tick two or three developers in the list, then press Compare."
+              : "Some developers in this link could not be found. Tick two or three in the list, then press Compare."}
+          </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button nativeButton={false} render={<Link href="/developers" />}>
@@ -35,7 +42,6 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
     );
   }
 
-  const developers = q.data ?? [];
   const rows = developers[0] ? recordRows(developers[0].record).map((r) => r.key) : [];
   const cells = developers.map((d) => new Map(recordRows(d.record).map((r) => [r.key, r])));
   const labels = developers[0] ? recordRows(developers[0].record) : [];
@@ -53,7 +59,7 @@ export default function DeveloperCompare({ ids }: { ids: number[] }) {
         {q.isPending ? (
           <Skeleton className="h-96 w-full" />
         ) : q.error ? (
-          <p className="text-sm text-muted-foreground">Failed to load: {q.error.message}</p>
+          <LoadError message="Could not load these developers." onRetry={() => void q.refetch()} retrying={q.isFetching} />
         ) : (
           <ScrollX pad="7rem">
             <table className="w-full border-collapse">

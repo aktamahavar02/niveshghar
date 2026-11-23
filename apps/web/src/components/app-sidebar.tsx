@@ -118,16 +118,22 @@ export default function AppSidebar() {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              aria-label={collapsed ? label : undefined}
+              aria-label={collapsed ? (href === "/compare" && comparing > 0 ? `${label}, ${comparing} projects` : label) : undefined}
               title={collapsed ? label : undefined}
               className={buttonVariants({
                 variant: active ? "secondary" : "ghost",
                 size: collapsed ? "icon-lg" : "lg",
-                className: collapsed ? "self-center" : "justify-start",
+                className: cn("relative", collapsed ? "self-center" : "justify-start"),
               })}
             >
               <Icon weight={navWeight(active)} data-icon={collapsed ? undefined : "inline-start"} />
               {!collapsed && label}
+              {/* Collapsed, the count sits on the icon, as on the phone tab bar. */}
+              {collapsed && href === "/compare" && comparing > 0 && (
+                <span aria-hidden className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center bg-primary text-[10px] text-primary-foreground tabular-nums">
+                  {comparing}
+                </span>
+              )}
               {!collapsed && href === "/compare" && comparing > 0 && (
                 <Badge variant="secondary" className="ml-auto">
                   {comparing}
@@ -143,8 +149,9 @@ export default function AppSidebar() {
             key={label}
             variant="ghost"
             size={collapsed ? "icon-lg" : "lg"}
-            className={collapsed ? "self-center" : "justify-start"}
-            disabled
+            // aria-disabled, not disabled: a disabled button gets no pointer events, so its tooltip never shows.
+            className={cn("cursor-not-allowed opacity-50 hover:bg-transparent", collapsed ? "self-center" : "justify-start")}
+            aria-disabled="true"
             aria-label={`${label}, coming soon`}
             title={collapsed ? `${label} (coming soon)` : undefined}
           >

@@ -31,6 +31,14 @@ export function pixelDistance(a: LatLng, b: LatLng, zoom: number): number {
   return Math.hypot(p.x - q.x, p.y - q.y) * worldSize(zoom);
 }
 
+/** Where `p` is drawn, in pixels from the map's top-left corner, with the map at `view` and this size. */
+export function screenPoint(p: LatLng, view: CameraView, size: MapSize): { x: number; y: number } {
+  const a = project(view.center);
+  const b = project(p);
+  const scale = worldSize(view.zoom);
+  return { x: size.width / 2 + (b.x - a.x) * scale, y: size.height / 2 + (b.y - a.y) * scale };
+}
+
 /** The centre that puts `target` this many pixels left of the middle of the map. */
 export function shiftedCenter(target: LatLng, zoom: number, shiftX: number, shiftY = 0): LatLng {
   const p = project(target);

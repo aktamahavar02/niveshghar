@@ -51,7 +51,16 @@ export const metadata: Metadata = {
 };
 
 /** `cover` lets the bottom tab bar reach the screen edge and pad itself clear of the home indicator. */
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  // The browser bar takes the page's background in each theme (--background in packages/ui globals.css).
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
+};
 
 /**
  * Sets the theme class, and the collapsed sidebar's width (see app-sidebar.tsx), before first paint, matching next-themes' settings in providers.tsx (class attribute,

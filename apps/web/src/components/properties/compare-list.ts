@@ -14,9 +14,19 @@ const schema = z.array(z.number().int().positive()).max(MAX_COMPARED);
 
 const listeners = new Set<() => void>();
 let cache: { raw: string | null; ids: number[] } | null = null;
+/** Used when the browser refuses storage (some private windows, a full quota), so the list still works this visit. */
+let memory: string | null = null;
+
+function load(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return memory;
+  }
+}
 
 function read(): number[] {
-  const raw = localStorage.getItem(KEY);
+  const raw = load();
   if (cache?.raw === raw) return cache.ids;
   let ids = EMPTY;
   try {
@@ -45,7 +55,12 @@ function subscribe(onChange: () => void) {
 export function setCompareList(ids: number[]) {
   const next = [...new Set(ids)].slice(0, MAX_COMPARED);
   if (JSON.stringify(next) === JSON.stringify(read())) return;
-  localStorage.setItem(KEY, JSON.stringify(next));
+  memory = JSON.stringify(next);
+  try {
+    localStorage.setItem(KEY, memory);
+  } catch {
+    // Kept in `memory` instead.
+  }
   for (const l of listeners) l();
 }
 

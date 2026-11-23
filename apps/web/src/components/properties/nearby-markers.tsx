@@ -3,7 +3,8 @@ import { cn } from "@niveshghar/ui/lib/utils";
 
 import type { MapMarker } from "@/components/map/types";
 
-export const distance = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`);
+/** With a no-break space, so "500 m" never splits across lines. */
+export const distance = (m: number) => (m < 1000 ? `${m}\u00a0m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)}\u00a0km`);
 
 type GroupKey = (typeof NEARBY_GROUPS)[number]["key"];
 

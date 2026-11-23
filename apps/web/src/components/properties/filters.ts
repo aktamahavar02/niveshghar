@@ -1,5 +1,6 @@
 import type { AreaUnit } from "@niveshghar/api/preferences";
 import type { ProjectCriteria } from "@niveshghar/api/rera/types";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { AREA_UNIT_INFO, TYPE_ORDER } from "./constants";
@@ -64,4 +65,10 @@ export function toCriteria(f: FilterState, unit: AreaUnit): ProjectCriteria {
     recentOnly: f.recentOnly,
     hideProblems: f.hideProblems,
   };
+}
+
+/** Clears every filter at once, with an Undo, since setting several back by hand is tedious. */
+export function clearFilters(current: FilterState, set: (next: FilterState) => void) {
+  set(EMPTY_FILTERS);
+  toast("Filters cleared", { action: { label: "Undo", onClick: () => set(current) } });
 }

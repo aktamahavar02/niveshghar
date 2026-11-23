@@ -54,9 +54,10 @@ function EmptyMedia({
   );
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
+/** A heading; `as="h1"` where the empty state is the whole page (a 404). */
+function EmptyTitle({ className, as: Tag = "h2", ...props }: React.ComponentProps<"h2"> & { as?: "h1" | "h2" | "h3" | "div" }) {
   return (
-    <div
+    <Tag
       data-slot="empty-title"
       className={cn("cn-font-heading text-sm font-medium tracking-tight", className)}
       {...props}

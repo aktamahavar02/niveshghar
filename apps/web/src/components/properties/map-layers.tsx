@@ -7,8 +7,11 @@ import { AREA_UNIT_INFO } from "@niveshghar/api/rera/format";
 import { cn } from "@niveshghar/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, LayersIcon } from "lucide-react";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
+import { LoadError } from "@/components/load-error";
+import { replaceParams } from "@/lib/url-params";
 import { useMapProvider } from "@/components/map/provider";
 import type { Bounds, MapArea, MapLine, MapMarker } from "@/components/map/types";
 
@@ -26,13 +29,7 @@ type TransitFile = {
   }[];
   stations: { id: string; name: string; lat: number; lng: number; status: "open" | "construction" }[];
 };
-/** Written by `pnpm fetch:watch` from OpenStreetMap. */
-type WatchFile = {
-  areas: { id: string; kind: "industrial" | "waste"; rings: [number, number][][] }[];
-  lines: { id: string; kind: "power"; paths: [number, number][][] }[];
-};
-
-type LayerKey = "price" | "metro" | "metroBuilding" | "brts" | "industrial" | "waste" | "power";
+type LayerKey = "outlines" | "price" | "metro" | "metroBuilding" | "brts";
 type Swatch = "line" | "faint-line" | "area" | "scale";
 
 const METRO_COLOR = "#2563eb";
@@ -40,24 +37,24 @@ const BRTS_COLOR = "#0f766e";
 
 /** Every layer a visitor can switch, in the order the menu lists them. */
 const LAYERS: { key: LayerKey; label: string; group: (typeof GROUPS)[number]["key"]; color: string; swatch: Swatch }[] = [
+  // OpenStreetMap only; see `outlines` in useMapLayers.
+  { key: "outlines", label: "Project outlines", group: "projects", color: "#2563eb", swatch: "area" },
   // Its label names the visitor's area unit; see MapLayersPanel.
   { key: "price", label: "Price per area", group: "prices", color: "#eab308", swatch: "scale" },
   { key: "metro", label: "Metro", group: "transport", color: METRO_COLOR, swatch: "line" },
   { key: "metroBuilding", label: "Metro being built", group: "transport", color: METRO_COLOR, swatch: "faint-line" },
   { key: "brts", label: "BRTS", group: "transport", color: BRTS_COLOR, swatch: "line" },
-  { key: "industrial", label: "Industrial area", group: "watch", color: "#7c3aed", swatch: "area" },
-  { key: "waste", label: "Landfill or waste site", group: "watch", color: "#a16207", swatch: "area" },
-  { key: "power", label: "High-tension power line", group: "watch", color: "#dc2626", swatch: "line" },
 ];
-const COLOR = Object.fromEntries(LAYERS.map((l) => [l.key, l.color])) as Record<LayerKey, string>;
 const GROUPS = [
+  { key: "projects", label: "Projects" },
   { key: "prices", label: "Prices" },
   { key: "transport", label: "Getting around" },
-  { key: "watch", label: "Things to watch" },
 ] as const;
 
 const STORAGE_KEY = "niveshghar:map-layers";
 const PRICE_MODE_KEY = "niveshghar:price-mode";
+/** Outlines are on unless switched off, so they are kept apart from the other layers, which start off. */
+const OUTLINES_KEY = "niveshghar:map-outlines";
 
 function readPriceMode(): PriceMode {
   try {
@@ -71,13 +68,18 @@ const STATION_COLOR = "#374151";
 const STATION_ZOOM = 12;
 
 function readLayers(): Set<LayerKey> {
+  const on = new Set<LayerKey>();
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as unknown;
-    const known = new Set(LAYERS.map((l) => l.key));
-    return new Set(Array.isArray(saved) ? saved.filter((k): k is LayerKey => known.has(k)) : []);
+    // A link naming layers wins over the ones remembered in this browser.
+    const linked = new URLSearchParams(window.location.search).get("layers");
+    const saved = (linked != null ? linked.split(",") : JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]")) as unknown;
+    const known = new Set<unknown>(LAYERS.map((l) => l.key));
+    if (Array.isArray(saved)) for (const k of saved) if (k !== "outlines" && known.has(k)) on.add(k as LayerKey);
+    if (localStorage.getItem(OUTLINES_KEY) !== "off") on.add("outlines");
   } catch {
-    return new Set();
+    on.add("outlines");
   }
+  return on;
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -90,9 +92,15 @@ async function getJson<T>(url: string): Promise<T> {
  * The map's optional layers, each switched on or off by itself and remembered on this device. Each file is
  * fetched the first time one of its layers is turned on. On a Google map, Google's own transit layer draws the
  * open metro lines and stations; OpenStreetMap data adds what Google leaves out, and on OpenStreetMap draws it all.
+ * Industrial land, landfills and power lines are not layers: the OpenStreetMap base map already draws them.
  */
 export function useMapLayers(zoom: number, bounds: Bounds | null, criteria: ProjectCriteria, browsing: boolean) {
   const [on, setOn] = useState(readLayers);
+  // The layers in the URL too; again after a search, which replaces the URL.
+  const q = useSearchParams().get("q");
+  useEffect(() => {
+    replaceParams({ layers: [...on].filter((k) => k !== "outlines").join(",") });
+  }, [on, q]);
   const [priceMode, setPriceModeState] = useState(readPriceMode);
   const unit = useAreaUnit();
   const price = usePriceLayer({ prices: on.has("price"), groups: browsing, mode: priceMode, zoom, bounds, criteria, unit });
@@ -106,17 +114,10 @@ export function useMapLayers(zoom: number, bounds: Bounds | null, criteria: Proj
   };
   const google = useMapProvider() === "google";
   const needTransit = on.has("brts") || on.has("metroBuilding") || (on.has("metro") && !google);
-  const needWatch = on.has("industrial") || on.has("waste") || on.has("power");
   const transit = useQuery({
     queryKey: ["map-layer", "transit"],
     queryFn: () => getJson<TransitFile>("/geo/transit.json"),
     enabled: needTransit,
-    staleTime: Infinity,
-  });
-  const watch = useQuery({
-    queryKey: ["map-layer", "watch"],
-    queryFn: () => getJson<WatchFile>("/geo/watch.json"),
-    enabled: needWatch,
     staleTime: Infinity,
   });
 
@@ -126,24 +127,19 @@ export function useMapLayers(zoom: number, bounds: Bounds | null, criteria: Proj
     else updated.delete(key);
     setOn(updated);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([...updated]));
+      if (key === "outlines") localStorage.setItem(OUTLINES_KEY, next ? "on" : "off");
+      else localStorage.setItem(STORAGE_KEY, JSON.stringify([...updated].filter((k) => k !== "outlines")));
     } catch {
       // Private windows can refuse storage; the choice still holds for this visit.
     }
   };
 
   const t = needTransit ? transit.data : undefined;
-  const w = needWatch ? watch.data : undefined;
   const lineOn = (l: TransitFile["lines"][number]) =>
     l.kind === "brts" ? on.has("brts") : l.status === "construction" ? on.has("metroBuilding") : on.has("metro") && !google;
 
-  const areas: MapArea[] = [
-    // Prices first, so industrial and waste areas stay visible on top of them.
-    ...price.areas,
-    ...(w?.areas ?? []).filter((a) => on.has(a.kind)).map((a) => ({ id: a.id, rings: a.rings, color: COLOR[a.kind] })),
-  ];
+  const areas: MapArea[] = price.areas;
   const lines: MapLine[] = [
-    ...(w?.lines ?? []).filter(() => on.has("power")).map((l) => ({ id: `watch-${l.id}`, paths: l.paths, color: COLOR.power, faint: true })),
     // BRTS first, so metro lines draw on top where they share a road.
     ...(t?.lines ?? [])
       .filter(lineOn)
@@ -166,6 +162,9 @@ export function useMapLayers(zoom: number, bounds: Bounds | null, criteria: Proj
   return {
     on,
     toggle,
+    google,
+    /** Project site outlines. Switchable on OpenStreetMap only; a Google map always draws them. */
+    outlines: google || on.has("outlines"),
     areas,
     lines,
     stations,
@@ -184,8 +183,12 @@ export function useMapLayers(zoom: number, bounds: Bounds | null, criteria: Proj
     },
     /** Google's own transit layer, on a Google map with Metro switched on. */
     googleTransit: google && on.has("metro"),
-    loading: (needTransit && transit.isFetching) || (needWatch && watch.isFetching) || price.loading,
-    failed: (needTransit && transit.isError) || (needWatch && watch.isError) || price.failed,
+    loading: (needTransit && transit.isFetching) || price.loading,
+    failed: (needTransit && transit.isError) || price.failed,
+    retry: () => {
+      if (needTransit && transit.isError) void transit.refetch();
+      if (price.failed) price.retry();
+    },
   };
 }
 
@@ -224,7 +227,10 @@ function readOpen() {
  * key. Open by default; the header folds it down to one row, and the count shows how many layers are on.
  */
 export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeof useMapLayers>; className?: string }) {
-  const { on, toggle, loading, failed, price } = layers;
+  const { on, toggle, loading, failed, retry, price, google } = layers;
+  const shown = LAYERS.filter((l) => !(google && l.key === "outlines"));
+  // The badge counts what the visitor can see switched on here.
+  const count = shown.filter((l) => on.has(l.key)).length;
   const short = AREA_UNIT_INFO[price.unit].short;
   const [open, setOpen] = useState(readOpen);
   const flip = () => {
@@ -253,21 +259,21 @@ export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeo
       >
         <LayersIcon aria-hidden className="size-4" />
         <span className="flex-1">{loading ? "Loading layers…" : "Layers"}</span>
-        {on.size > 0 && (
+        {count > 0 && (
           <Badge variant="secondary" className="h-4 min-w-4 px-1 tabular-nums">
-            {on.size}
+            {count}
           </Badge>
         )}
         <ChevronDownIcon aria-hidden className={cn("size-4 transition-transform duration-200", open && "rotate-180")} />
       </button>
       {open && (
         <div id="map-layers-list" className="flex max-h-[60vh] flex-col overflow-y-auto border-b max-md:border-t max-md:border-b-0">
-          {GROUPS.map((g) => (
+          {GROUPS.filter((g) => shown.some((l) => l.group === g.key)).map((g) => (
             <div key={g.key} role="group" aria-labelledby={`map-layers-${g.key}`} className="flex flex-col px-2.5 pt-2.5 pb-1.5">
               <p id={`map-layers-${g.key}`} className="pb-1 text-muted-foreground">
                 {g.label}
               </p>
-              {LAYERS.filter((l) => l.group === g.key).map((l) => (
+              {shown.filter((l) => l.group === g.key).map((l) => (
                 <Label key={l.key} className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-normal">
                   <Checkbox checked={on.has(l.key)} onCheckedChange={(checked) => toggle(l.key, checked)} />
                   <SwatchMark color={l.color} swatch={l.swatch} />
@@ -277,18 +283,16 @@ export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeo
               {g.key === "prices" && on.has("price") && <PriceKey price={price} short={short} />}
             </div>
           ))}
-          {failed ? (
-            <p role="alert" className="border-t px-2.5 py-1.5 text-destructive">
-              Some layers could not load. Try again later.
-            </p>
-          ) : (
-            <p className="border-t px-2.5 py-1.5 text-[10px] text-muted-foreground">
-              Layer data ©{" "}
-              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:underline">
-                OpenStreetMap contributors
-              </a>
-            </p>
+          {failed && (
+            <LoadError className="border-t px-2.5 py-1.5 text-xs" message="Some layers could not load." onRetry={retry} retrying={loading} />
           )}
+          {/* Kept while a layer has failed: the layers that did load still need their credit. */}
+          <p className="border-t px-2.5 py-1.5 text-[10px] text-muted-foreground">
+            Layer data ©{" "}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:underline">
+              OpenStreetMap contributors
+            </a>
+          </p>
         </div>
       )}
     </section>
@@ -299,13 +303,28 @@ export function MapLayersPanel({ layers, className }: { layers: ReturnType<typeo
 function PriceKey({ price, short }: { price: ReturnType<typeof useMapLayers>["price"]; short: string }) {
   return (
     <div className="flex flex-col gap-2 pt-1 pb-1.5 pl-6">
-      <div role="radiogroup" aria-label="Show prices as" className="flex border">
+      {/* A radio group: one tab stop, arrow keys move between the choices. */}
+      <div
+        role="radiogroup"
+        aria-label="Show prices as"
+        className="flex border"
+        onKeyDown={(e) => {
+          const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+          if (!step) return;
+          e.preventDefault();
+          const at = PRICE_MODES.findIndex((m) => m.value === price.mode);
+          const next = (at + step + PRICE_MODES.length) % PRICE_MODES.length;
+          price.setMode(PRICE_MODES[next]!.value);
+          (e.currentTarget.children[next] as HTMLElement | undefined)?.focus();
+        }}
+      >
         {PRICE_MODES.map((m) => (
           <button
             key={m.value}
             type="button"
             role="radio"
             aria-checked={price.mode === m.value}
+            tabIndex={price.mode === m.value ? 0 : -1}
             onClick={() => price.setMode(m.value)}
             className={cn(
               "h-7 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",

@@ -12,6 +12,8 @@ import { CircleUserIcon, LogInIcon, LogOutIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
+import { toast } from "sonner";
+
 import { authClient } from "@/lib/auth-client";
 import { loginHref } from "@/lib/login-redirect";
 import { queryClient } from "@/utils/trpc";
@@ -29,6 +31,9 @@ export function useSignOut() {
           // queries, which now fail with "Authentication required".
           router.push("/");
           queryClient.clear();
+        },
+        onError: (ctx) => {
+          toast.error(`Could not sign out: ${ctx.error.message || ctx.error.statusText}. Check your connection and try again.`);
         },
       },
     });
@@ -48,8 +53,8 @@ export default function UserMenu({ collapsed }: { collapsed: boolean }) {
     return (
       <Link
         href={pathname.startsWith("/login") ? "/login" : loginHref(pathname)}
-        aria-label="Login"
-        title={collapsed ? "Login" : undefined}
+        aria-label="Log in"
+        title={collapsed ? "Log in" : undefined}
         className={buttonVariants({
           variant: "ghost",
           size: collapsed ? "icon-lg" : "lg",
@@ -57,7 +62,7 @@ export default function UserMenu({ collapsed }: { collapsed: boolean }) {
         })}
       >
         <LogInIcon data-icon={collapsed ? undefined : "inline-start"} />
-        {!collapsed && "Login"}
+        {!collapsed && "Log in"}
       </Link>
     );
   }

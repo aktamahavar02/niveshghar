@@ -8,6 +8,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+
+import { useBack } from "@/lib/back";
+import { LoadError } from "@/components/load-error";
 import { useState } from "react";
 
 import { boundsOf, fitView } from "@/components/map/geo";
@@ -40,6 +43,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
  */
 export default function DeveloperProfile({ id }: { id: number }) {
   const router = useRouter();
+  const back = useBack("/developers");
   const [allPrevious, setAllPrevious] = useState(false);
   const q = useQuery({
     ...trpc.developer.get.queryOptions({ id }),
@@ -57,12 +61,20 @@ export default function DeveloperProfile({ id }: { id: number }) {
       </div>
     );
   }
+  // A failed load can be retried; a developer that does not exist cannot.
+  if (q.isError && q.error.data?.code !== "NOT_FOUND") {
+    return (
+      <div className="p-4">
+        <LoadError message="Could not load this developer." onRetry={() => void q.refetch()} retrying={q.isFetching} />
+      </div>
+    );
+  }
   if (!q.data) {
     return (
       <Empty className="h-full">
         <EmptyHeader>
           <EmptyTitle>Developer not available</EmptyTitle>
-          <EmptyDescription>{q.error?.message ?? "This developer could not be loaded."}</EmptyDescription>
+          <EmptyDescription>This developer is not in our records.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button nativeButton={false} render={<Link href="/developers" />}>
@@ -86,7 +98,7 @@ export default function DeveloperProfile({ id }: { id: number }) {
           variant="ghost"
           size="sm"
           className="self-start max-md:h-10"
-          onClick={() => (window.history.length > 1 ? router.back() : router.push("/developers"))}
+          onClick={back}
         >
           <ArrowLeftIcon data-icon="inline-start" />
           Back

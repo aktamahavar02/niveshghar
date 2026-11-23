@@ -14,8 +14,9 @@ import { Skeleton } from "@niveshghar/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightIcon, XIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { LoadError } from "@/components/load-error";
 import { trpc } from "@/utils/trpc";
 
 import { colorFor, formatAsOf, inrCompact, monthsSince, OVERDUE_AFTER_MONTHS, pricePerArea, soldPercent, AREA_UNIT_INFO } from "./constants";
@@ -36,7 +37,15 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /** Short summary shown over the map, so opening a project does not leave it. */
-export default function PropertyPreview({ id, onClose }: { id: number; onClose: () => void }) {
+/**
+ * `takeFocus`: the list the visitor picked from was just hidden (phones), so focus moves here rather than being
+ * lost with the row it was on.
+ */
+export default function PropertyPreview({ id, onClose, takeFocus = false }: { id: number; onClose: () => void; takeFocus?: boolean }) {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (takeFocus) card.current?.focus({ preventScroll: true });
+  }, [takeFocus]);
   const [photoBroken, setPhotoBroken] = useState(false);
   const q = useQuery({
     ...trpc.rera.basic.queryOptions({ id }),
@@ -75,7 +84,12 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
   );
 
   return (
-    <Card className="absolute top-3 right-3 z-[1000] md:@max-[1100px]:top-14 max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain shadow-lg max-md:top-auto max-md:right-0 max-md:bottom-0 max-md:left-0 max-md:max-h-[75%] max-md:w-full max-md:max-w-none">
+    <Card
+      ref={card}
+      tabIndex={-1}
+      role="region"
+      aria-label="Project preview"
+      className="outline-none absolute top-3 right-3 z-[1000] md:@max-[1100px]:top-14 max-h-[calc(100%-7rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain shadow-lg max-md:top-auto max-md:right-0 max-md:bottom-0 max-md:left-0 max-md:max-h-[75%] max-md:w-full max-md:max-w-none">
       {q.isPending ? (
         <>
           <CardHeader>
@@ -87,10 +101,20 @@ export default function PropertyPreview({ id, onClose }: { id: number; onClose: 
             <Skeleton className="h-16 w-full" />
           </CardContent>
         </>
+      ) : q.isError && q.error.data?.code !== "NOT_FOUND" ? (
+        <>
+          <CardHeader>
+            <CardTitle>Project not loaded</CardTitle>
+            {close}
+          </CardHeader>
+          <CardContent>
+            <LoadError message="Could not load this project." onRetry={() => void q.refetch()} retrying={q.isFetching} />
+          </CardContent>
+        </>
       ) : !p ? (
         <CardHeader>
           <CardTitle>Project not available</CardTitle>
-          <CardDescription>{q.error?.message ?? "This project could not be loaded."}</CardDescription>
+          <CardDescription>This project is not in our records.</CardDescription>
           {close}
         </CardHeader>
       ) : (

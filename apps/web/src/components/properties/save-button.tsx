@@ -21,7 +21,7 @@ export default function SaveButton({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending } = authClient.useSession();
   const signedIn = !!session;
   const idsKey = trpc.rera.savedIds.queryKey();
   const ids = useQuery({ ...trpc.rera.savedIds.queryOptions(), enabled: signedIn, staleTime: 5 * 60_000 });
@@ -52,8 +52,10 @@ export default function SaveButton({
   );
 
   const toggle = () => {
+    // Until the session is known, a signed-in user would be told to log in.
+    if (isPending) return;
     if (!signedIn) {
-      toast("Login to save properties", { action: { label: "Login", onClick: () => router.push(loginHref(pathname)) } });
+      toast("Log in to save properties", { action: { label: "Log in", onClick: () => router.push(loginHref(pathname)) } });
       return;
     }
     mutation.mutate({ id: projectId, saved: !saved });

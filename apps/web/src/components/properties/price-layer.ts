@@ -257,5 +257,6 @@ export function usePriceLayer({
     // server's grouped counts.
     loading: prices && active && q.isFetching,
     failed: prices && active && q.isError,
+    retry: () => void q.refetch(),
   };
 }
