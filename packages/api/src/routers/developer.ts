@@ -1,8 +1,9 @@
 import { TRPCError } from "@trpc/server";
 import z from "zod";
 
-import { publicProcedure, router } from "../index";
+import { protectedProcedure, publicProcedure, router } from "../index";
 import { readDeveloper, readDeveloperList, readDeveloperRecords } from "../developer/store";
+import { readTrackRecord } from "../developer/track";
 import { DEVELOPER_SORTS } from "../developer/types";
 
 /** At most this many developers side by side. */
@@ -10,7 +11,10 @@ export const MAX_COMPARED_DEVELOPERS = 3;
 
 const developerId = z.number().int().positive();
 
-/** Public, like project search: everything here comes from GujRERA's public registry. */
+/**
+ * Public, like project search: everything here comes from GujRERA's public registry. Except `trackRecord`:
+ * it names partners and directors next to other firms' projects, so it is login-only like `rera.detail`.
+ */
 export const developerRouter = router({
   list: publicProcedure
     .input(
@@ -31,4 +35,9 @@ export const developerRouter = router({
   records: publicProcedure
     .input(z.object({ ids: z.array(developerId).min(1).max(MAX_COMPARED_DEVELOPERS) }))
     .query(({ input }) => readDeveloperRecords([...new Set(input.ids)])),
+
+  /** GujRERA's "Promoter Track Records" for one promoter. Null when the promoter is unknown. */
+  trackRecord: protectedProcedure
+    .input(z.object({ id: developerId }))
+    .query(({ input }) => readTrackRecord(input.id)),
 });

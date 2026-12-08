@@ -774,19 +774,31 @@ export function PromotersTab({ d }: { d: ProjectDetail | null | undefined }) {
 
 /* ------------------------------------------------------- Progress & RERA */
 
-function Tile({
+/** `problem` marks a figure a buyer should not miss, `watch` one to look closer at; `muted` keeps a zero or unknown quiet. */
+export function Tile({
   label,
   value,
   hint,
+  tone,
 }: {
   label: string;
   value: string;
   hint?: string;
+  tone?: "problem" | "watch" | "muted";
 }) {
   return (
-    <div className="flex flex-col gap-0.5 border bg-background p-2.5">
+    <div className={cn("flex flex-col gap-0.5 border bg-background p-2.5", tone === "problem" && "border-destructive/40", tone === "watch" && "border-warning/40")}>
       <span className="text-[11px] text-muted-foreground">{label}</span>
-      <span className="text-lg font-semibold tabular-nums">{value}</span>
+      <span
+        className={cn(
+          "text-lg font-semibold tabular-nums",
+          tone === "problem" && "text-destructive",
+          tone === "watch" && "text-warning",
+          tone === "muted" && "text-muted-foreground",
+        )}
+      >
+        {value}
+      </span>
       {hint && (
         <span className="text-[11px] text-muted-foreground">{hint}</span>
       )}

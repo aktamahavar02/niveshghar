@@ -11,7 +11,16 @@ import { trpc } from "@/utils/trpc";
 import { RecordBadge, recordRows } from "./developer-record";
 
 /** On a project's page: how this developer's other RERA projects have gone, with a link to the full profile. */
-export default function TrackRecordCard({ promoterId, className }: { promoterId: number; className?: string }) {
+export default function TrackRecordCard({
+  promoterId,
+  className,
+  onOpenTab,
+}: {
+  promoterId: number;
+  className?: string;
+  /** On the project page: switches to the Track record tab. */
+  onOpenTab?: () => void;
+}) {
   const q = useQuery({ ...trpc.developer.records.queryOptions({ ids: [promoterId] }), staleTime: 5 * 60_000 });
   const d = q.data?.[0];
   if (q.isPending) return <Skeleton className={className ?? "h-40 w-full"} />;
@@ -43,16 +52,23 @@ export default function TrackRecordCard({ promoterId, className }: { promoterId:
         ) : (
           <p className="text-sm text-muted-foreground">No delivery data for this developer yet.</p>
         )}
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start max-md:h-10"
-          nativeButton={false}
-          render={<Link href={`/developers/${promoterId}`} />}
-        >
-          Developer profile
-          <ArrowRightIcon data-icon="inline-end" />
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {onOpenTab && (
+            <Button variant="outline" size="sm" className="max-md:h-10" onClick={onOpenTab}>
+              Open track record
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="max-md:h-10"
+            nativeButton={false}
+            render={<Link href={`/developers/${promoterId}`} />}
+          >
+            Developer profile
+            <ArrowRightIcon data-icon="inline-end" />
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

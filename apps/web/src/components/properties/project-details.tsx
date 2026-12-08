@@ -82,6 +82,7 @@ import {
   useDetail,
 } from "./detail-tabs";
 import NearbyCard from "./nearby-card";
+import { TrackRecordTab } from "./track-record-tab";
 import { Photo } from "./photo";
 import { photoUrl } from "./photos";
 import TrackRecordCard from "@/components/developers/track-record-card";
@@ -627,7 +628,7 @@ function RegNumber({ regNo }: { regNo: string }) {
   );
 }
 
-const TABS = ["summary", "progress", "cost", "promoters", "documents"];
+const TABS = ["summary", "progress", "cost", "promoters", "track", "documents"];
 
 function Loaded({ basic, initialTab }: { basic: ProjectBasic; initialTab: string | null }) {
   const back = useBack("/search");
@@ -648,6 +649,33 @@ function Loaded({ basic, initialTab }: { basic: ProjectBasic; initialTab: string
     setTabState(next);
     replaceParams({ tab: next === "summary" ? null : next });
   };
+  // On a phone the tab list scrolls sideways: keep the open tab in view, and fade an edge that has more tabs past it.
+  const tabList = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const measureTabs = () => {
+    const l = tabList.current;
+    if (!l) return;
+    const start = l.scrollLeft > 1;
+    const end = l.scrollLeft + l.clientWidth < l.scrollWidth - 1;
+    setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+  };
+  useEffect(() => {
+    // Scroll the list only, never the page: scrollIntoView would also move the page to a list below the fold.
+    const list = tabList.current;
+    const active = list?.querySelector<HTMLElement>("[data-active]");
+    if (list && active) {
+      const l = list.getBoundingClientRect();
+      const a = active.getBoundingClientRect();
+      if (a.left < l.left) list.scrollTo({ left: list.scrollLeft + a.left - l.left });
+      else if (a.right > l.right) list.scrollTo({ left: list.scrollLeft + a.right - l.right });
+    }
+    measureTabs();
+  }, [tab]);
+  useEffect(() => {
+    window.addEventListener("resize", measureTabs);
+    return () => window.removeEventListener("resize", measureTabs);
+  }, []);
+  const tabFade = `linear-gradient(to right, ${edges.start ? "transparent, black 1.5rem" : "black"}, ${edges.end ? "black calc(100% - 1.5rem), transparent" : "black"})`;
   const loc = hasLocation(p) && !basic.badCoordinates ? p : null;
   return (
     <div className="flex w-full flex-col gap-4 p-4">
@@ -722,7 +750,13 @@ function Loaded({ basic, initialTab }: { basic: ProjectBasic; initialTab: string
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="gap-0">
-        <TabsList className="w-full sm:w-fit max-md:group-data-horizontal/tabs:h-12">
+        {/* Six tabs do not fit a phone: the list scrolls sideways instead of squeezing the labels. */}
+        <TabsList
+          ref={tabList}
+          onScroll={measureTabs}
+          style={{ maskImage: tabFade }}
+          className="w-full justify-start overflow-x-auto [scrollbar-width:none] sm:w-fit max-md:group-data-horizontal/tabs:h-12"
+        >
           <TabsTrigger value="summary">Summary</TabsTrigger>
           <TabsTrigger value="progress">
             <span className="sm:hidden">Progress</span>
@@ -730,6 +764,10 @@ function Loaded({ basic, initialTab }: { basic: ProjectBasic; initialTab: string
           </TabsTrigger>
           <TabsTrigger value="cost">Cost</TabsTrigger>
           <TabsTrigger value="promoters">Promoters</TabsTrigger>
+          <TabsTrigger value="track">
+            <span className="sm:hidden">Record</span>
+            <span className="max-sm:hidden">Track record</span>
+          </TabsTrigger>
           <TabsTrigger value="documents">Documents</TabsTrigger>
         </TabsList>
         <TabsContent value="summary" className={PANEL}>
@@ -749,7 +787,9 @@ function Loaded({ basic, initialTab }: { basic: ProjectBasic; initialTab: string
           />
           <CostPreview className="lg:col-span-2" basic={basic} onOpen={() => setTab("cost")} />
           <UnitsCard inv={basic.inventory ?? undefined} />
-          {basic.promoterId && <TrackRecordCard promoterId={basic.promoterId} />}
+          {basic.promoterId && (
+            <TrackRecordCard promoterId={basic.promoterId} onOpenTab={() => setTab("track")} />
+          )}
           {locked ? <LoginPrompt /> : <SummaryExtras d={detail} />}
 
           {loc && <NearbyCard id={p.id} point={loc} />}
@@ -766,6 +806,16 @@ function Loaded({ basic, initialTab }: { basic: ProjectBasic; initialTab: string
         </TabsContent>
         <TabsContent value="promoters" className={PANEL}>
           {locked ? <LoginPrompt className="lg:col-span-2" /> : <PromotersTab d={detail} />}
+        </TabsContent>
+        <TabsContent value="track" className={PANEL}>
+          {locked ? (
+            <LoginPrompt
+              className="lg:col-span-2"
+              description="GujRERA's track record of this developer, its partners and their other projects is available after you log in."
+            />
+          ) : (
+            <TrackRecordTab promoterId={basic.promoterId} ready={auth === "signed-in"} />
+          )}
         </TabsContent>
         <TabsContent value="documents" className={PANEL}>
           {locked ? <LoginPrompt /> : <DocumentsTab d={detail} />}

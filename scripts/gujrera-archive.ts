@@ -5,6 +5,7 @@
  *   data/gujrera-raw/project_reg/public/getproject-details/1104.json
  *   data/gujrera-raw/project_reg/public/global-search/{"query":"bopal","startWith":0,"dataSize":25}.json
  *
+ * Unit grids are never kept; promoter track records keep only the fields the parser reads (no PAN, email or address).
  * Set GUJRERA_ARCHIVE=0 to turn it off. Used by the fetch scripts only, never by the server or browser.
  */
 import { createHash } from "node:crypto";
@@ -15,6 +16,39 @@ const ROOT = resolve(import.meta.dirname, "../data/gujrera-raw");
 
 /** Per-unit grid: it lists allottee names, which this project does not keep. */
 const SKIP = ["formthree/public/get-inv-details-for-view"];
+
+/**
+ * Responses kept only in part. The promoter track record carries every partner's PAN, email and address, so
+ * only the keys its parser reads (packages/api/src/rera/track-fetch.ts) are kept: a field GujRERA adds later is
+ * dropped until the parser learns it, rather than written to disk unseen. Replay (`--replay`) still works.
+ */
+const KEEP: Record<string, Set<string>> = {
+  "project_reg//promoter/profile": new Set([
+    "associateType",
+    "currentPromoter",
+    "projectId",
+    "projectName",
+    "prdName",
+    "projectRegNo",
+    "prRegNo",
+    "pmtrId",
+    "assoPartnerPromoterName",
+    "prmtrType",
+    "pdate",
+    "qeStatus",
+    "qprSummary",
+    "associatedComplaintCount",
+    "pendingComplaints",
+    "pendingChlnList",
+  ]),
+};
+
+/** Each row of a list response, cut down to the kept keys. */
+function keepOnly(json: unknown[], keys: Set<string>): unknown {
+  return json.map((row) =>
+    row && typeof row === "object" ? Object.fromEntries(Object.entries(row).filter(([k]) => keys.has(k))) : null,
+  );
+}
 
 const safe = (s: string) => s.replace(/[^\w.,@=-]+/g, "_").slice(0, 120);
 
@@ -38,5 +72,8 @@ export function archive(path: string, body: unknown, json: unknown) {
   const target = archivePath(path, body);
   if (!target) return;
   mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, JSON.stringify(json));
+  const keep = Object.entries(KEEP).find(([p]) => path.startsWith(p))?.[1];
+  // Not a list (an error body): keep the last good copy instead of overwriting it.
+  if (keep && !Array.isArray(json)) return;
+  writeFileSync(target, JSON.stringify(keep ? keepOnly(json as unknown[], keep) : json));
 }

@@ -50,6 +50,8 @@ export const promoter = pgTable(
     declaredCompleted: integer("declared_completed"),
     declaredOngoing: integer("declared_ongoing"),
     fetchedAt: stamp("fetched_at").notNull().defaultNow(),
+    /** Last fetch of GujRERA's track record (promoter_track_link, project_track); null = never. */
+    trackFetchedAt: stamp("track_fetched_at"),
   },
   (t) => [index("promoter_name_idx").on(t.name)],
 );
@@ -93,6 +95,78 @@ export const previousProject = pgTable(
   },
   (t) => [index("previous_project_promoter_idx").on(t.promoterId)],
 );
+
+/**
+ * GujRERA's "Promoter Track Records" (`project_reg//promoter/profile?prmId=`): one row per (person or firm,
+ * project) pair, replaced per promoter on each fetch. People are kept by name only, grouped as GujRERA groups
+ * them inside one promoter's response: no PAN, email, phone, address or photo, and no matching across promoters.
+ */
+export const promoterTrackLink = pgTable(
+  "promoter_track_link",
+  {
+    id: serial("id").primaryKey(),
+    /** The promoter whose track record this row came from (prmId). */
+    promoterId: integer("promoter_id")
+      .notNull()
+      .references(() => promoter.id, { onDelete: "cascade" }),
+    /** GujRERA's associateType, raw: "Other Project of Same Promoter" | "Partner/Director" | "Authorised Signatory". */
+    associateType: varchar("associate_type").notNull(),
+    /** The partner's or director's name; null on the promoter's own project rows. */
+    personName: varchar("person_name"),
+    /** GujRERA projRegId. No foreign key: the project may not be in our list yet. */
+    projectId: integer("project_id").notNull(),
+    projectName: varchar("project_name").notNull(),
+    regNo: varchar("reg_no"),
+    /** The promoter that owns the linked project (pmtrId), with its name and type as GujRERA sent them. No foreign key. */
+    projectPromoterId: integer("project_promoter_id"),
+    projectPromoterName: varchar("project_promoter_name"),
+    projectPromoterType: varchar("project_promoter_type"),
+  },
+  (t) => [
+    // associateType is in the key: one person can be both partner and signatory on the same project.
+    unique("promoter_track_link_uq").on(t.promoterId, t.projectId, t.associateType, t.personName).nullsNotDistinct(),
+    index("promoter_track_link_project_idx").on(t.projectId),
+  ],
+);
+
+/**
+ * GujRERA's own summary of a project, from the track-record response. One row per project, whichever promoter's
+ * response it came from: every response carries the same values, so the last write wins.
+ */
+export const projectTrack = pgTable("project_track", {
+  /** GujRERA projRegId. No foreign key, as in promoter_track_link. */
+  projectId: integer("project_id").primaryKey(),
+  /** pdate "dd/mm/yyyy - dd/mm/yyyy". */
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  /** qprSummary "Total:N | STATUS:n; STATUS:n". The counts can exceed the total: GujRERA's figures disagree. */
+  qprTotal: integer("qpr_total"),
+  qprByStatus: jsonb("qpr_by_status").$type<Record<string, number>>(),
+  /** Raw, for re-parsing. */
+  qprSummary: varchar("qpr_summary"),
+  /** qeStatus before the "|": SUBMITTED, ACTIVE, ... (project end report). */
+  endReportStatus: varchar("end_report_status"),
+  /** qeStatus after the "|", e.g. "24-August-2021". */
+  endReportOn: date("end_report_on"),
+  /**
+   * Counts and amounts only, never case or challan numbers. Null = not known (GujRERA sent null, or the list
+   * could not be read). Complaints are the general and offline ones GujRERA lists in `pendingComplaints`, all
+   * statuses; suo-motu (SOUMOTO) cases are counted as authority actions instead, so nothing counts twice.
+   */
+  complaints: integer("complaints"),
+  /** Complaints not CLOSED. */
+  openComplaints: integer("pending_complaints"),
+  /** GujRERA's associatedComplaintCount, raw: includes suo-motu cases and can exceed the listed entries. */
+  gujreraComplaintCount: integer("gujrera_complaint_count"),
+  authorityActions: integer("authority_actions"),
+  openAuthorityActions: integer("open_authority_actions"),
+  /** Challans in pendingChlnList ("penalty notices"); whether they are paid is not known. */
+  penaltyNotices: integer("pending_challans"),
+  /** Notices by GujRERA status (so far only SUCCESS), to change the rule later without refetching. */
+  penaltyNoticesByStatus: jsonb("penalty_notices_by_status").$type<Record<string, number>>(),
+  penaltyAmount: money("penalty_amount"),
+  fetchedAt: stamp("fetched_at").notNull().defaultNow(),
+});
 
 export const project = pgTable(
   "project",

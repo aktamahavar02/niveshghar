@@ -1501,3 +1501,74 @@ export async function readAreaPrice(projectId: number): Promise<AreaPrice | null
   }
   return null;
 }
+
+/**
+ * Replace a promoter's GujRERA track record in one transaction: its `promoter_track_link` rows, the
+ * `project_track` summary of every project they name (last write wins), and `promoter.track_fetched_at`.
+ * An empty record is refused, not saved: every promoter with a project has at least one row, so `[]` means
+ * GujRERA was struggling, and it must not wipe what is saved. Returns false when nothing was written.
+ */
+export async function saveTrackRecord(
+  promoterId: number,
+  d: { links: (Omit<typeof t.promoterTrackLink.$inferInsert, "id" | "promoterId">)[]; projects: (typeof t.projectTrack.$inferInsert)[] },
+  fetchedAt = new Date(),
+): Promise<boolean> {
+  if (d.links.length === 0) return false;
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(t.promoter)
+      .set({ trackFetchedAt: fetchedAt })
+      .where(eq(t.promoter.id, promoterId))
+      .returning({ id: t.promoter.id });
+    if (updated.length === 0) return false;
+    await tx.delete(t.promoterTrackLink).where(eq(t.promoterTrackLink.promoterId, promoterId));
+    for (const part of chunk(d.links, 500)) {
+      await tx.insert(t.promoterTrackLink).values(part.map((x) => ({ ...x, promoterId })));
+    }
+    // Same lock order in every transaction: promoters saved at once share linked projects, and opposite orders
+    // would deadlock.
+    const projects = [...d.projects].sort((a, b) => a.projectId - b.projectId);
+    for (const part of chunk(projects, 500)) {
+      await tx
+        .insert(t.projectTrack)
+        .values(part.map((x) => ({ ...x, fetchedAt })))
+        .onConflictDoUpdate({
+          target: t.projectTrack.projectId,
+          set: {
+            startDate: sql`excluded.start_date`,
+            endDate: sql`excluded.end_date`,
+            qprTotal: sql`excluded.qpr_total`,
+            qprByStatus: sql`excluded.qpr_by_status`,
+            qprSummary: sql`excluded.qpr_summary`,
+            endReportStatus: sql`excluded.end_report_status`,
+            endReportOn: sql`excluded.end_report_on`,
+            complaints: sql`excluded.complaints`,
+            openComplaints: sql`excluded.pending_complaints`,
+            gujreraComplaintCount: sql`excluded.gujrera_complaint_count`,
+            authorityActions: sql`excluded.authority_actions`,
+            openAuthorityActions: sql`excluded.open_authority_actions`,
+            penaltyNotices: sql`excluded.pending_challans`,
+            penaltyNoticesByStatus: sql`excluded.penalty_notices_by_status`,
+            penaltyAmount: sql`excluded.penalty_amount`,
+            fetchedAt: sql`excluded.fetched_at`,
+          },
+        });
+    }
+    return true;
+  });
+}
+
+/**
+ * Promoters owning at least one project whose track record was never fetched or is over a week old (any age with
+ * `all`), oldest first. Used by the bulk track-record script.
+ */
+export async function promotersNeedingTrack(opts: { all?: boolean; limit?: number }): Promise<number[]> {
+  const res = await db.execute(sql`
+    select pr.id from promoter pr
+    where exists (select 1 from project p where p.promoter_id = pr.id)
+      ${opts.all ? sql`` : sql`and (pr.track_fetched_at is null or pr.track_fetched_at < now() - make_interval(days => ${DETAIL_REFRESH_DAYS}))`}
+    order by pr.track_fetched_at asc nulls first, pr.id
+    ${opts.limit ? sql`limit ${opts.limit}` : sql``}
+  `);
+  return (res.rows as { id: number }[]).map((r) => Number(r.id));
+}

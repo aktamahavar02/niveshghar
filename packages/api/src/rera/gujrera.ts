@@ -5,7 +5,7 @@
 export const BASE = "https://gujrera.gujarat.gov.in/";
 
 /** True in browsers and in React Native (which defines `window`); both get the minimal headers below. */
-const inBrowser = typeof window !== "undefined";
+const inBrowser = "window" in globalThis;
 
 /** Browsers refuse to set most of these, and non-safelisted headers would force a preflight on every GET. */
 function headersFor(method: string): Record<string, string> {

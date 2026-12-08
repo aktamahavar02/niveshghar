@@ -358,8 +358,9 @@ export type ProjectDetail = {
     district: string | null;
     declared: DeclaredProfile;
     /**
-     * Only the authorised signatory: partners and directors are private individuals, so their names stay in
-     * the database (to tell related firms apart) and are not sent to browsers.
+     * Only the authorised signatory here. Partner and director names reach browsers only through the
+     * login-only `developer.trackRecord`, by name and role with their linked projects (Suraj, 2026-12-08).
+     * Their phone, email, photo, Aadhaar, PAN and address are never stored or sent.
      */
     signatory: string | null;
   } | null;
