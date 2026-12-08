@@ -19,7 +19,7 @@ const CONCURRENCY = 6;
 async function main() {
   const force = process.argv.includes("--force");
 
-  const { setResponseSink } = await import("../packages/api/src/rera/gujrera.ts");
+  const { setResponseSink, totalFailures } = await import("../packages/api/src/rera/gujrera.ts");
   const { archive } = await import("./gujrera-archive.ts");
   setResponseSink(archive);
   const { fetchInventory } = await import("../packages/api/src/rera/list.ts");
@@ -46,6 +46,11 @@ async function main() {
     }
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
     console.log(`saved inventory for ${saved} of ${ids.length} projects`);
+    // Projects whose requests failed have no fresh snapshot, so a rerun picks up exactly those (and the empty ones).
+    if (totalFailures() > 0) {
+      console.error(`${totalFailures()} GujRERA requests failed: rerun to fill the gaps`);
+      process.exitCode = 75;
+    }
   } finally {
     await closeDb();
   }

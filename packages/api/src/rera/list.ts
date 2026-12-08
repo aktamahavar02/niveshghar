@@ -75,7 +75,8 @@ export async function fetchProjects(
       const projects = (json?.data ?? []).filter((r) => r.entityType === "PROJECT");
       const before = search.size;
       for (const r of projects) search.set(r.entityId, r);
-      log(`search "${query}": ${projects.length} projects, ${search.size - before} new`);
+      // "new" here is new to this run (not returned by an earlier query), not new to the database.
+      log(`search "${query}": ${projects.length} projects, ${search.size - before} not seen earlier this run`);
     }
     queue = opts.expand ? followUps(search.values(), done) : [];
   }

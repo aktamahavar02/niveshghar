@@ -43,13 +43,17 @@ const chunk = <T>(arr: T[], n: number) =>
     arr.slice(i * n, i * n + n),
   );
 
-/** Insert-or-update list-level project data. Detail columns are left untouched. */
+/**
+ * Insert-or-update list-level project data. Detail columns are left untouched.
+ * Returns how many rows were new to the table and how many already existed.
+ */
 export async function upsertProjects(
   list: (Property & { district?: string })[],
-) {
+): Promise<{ inserted: number; updated: number }> {
   const now = new Date();
+  let inserted = 0;
   for (const part of chunk(list, 300)) {
-    await db
+    const rows = await db
       .insert(t.project)
       .values(
         part.map((p) => ({
@@ -101,8 +105,12 @@ export async function upsertProjects(
           coverImageUid: sql`excluded.cover_image_uid`,
           fetchedAt: sql`excluded.fetched_at`,
         },
-      });
+      })
+      // xmax is 0 on a freshly inserted row and set on one the conflict branch updated.
+      .returning({ isNew: sql<boolean>`(xmax = 0)` });
+    inserted += rows.filter((r) => r.isNew).length;
   }
+  return { inserted, updated: list.length - inserted };
 }
 
 /** Append (or refresh) the inventory snapshot for the project's current filing date. */

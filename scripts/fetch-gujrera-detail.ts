@@ -41,7 +41,7 @@ async function main() {
   const { archive } = await import("./gujrera-archive.ts");
   setResponseSink(archive);
   const { fetchDetail } = await import("../packages/api/src/rera/detail-fetch.ts");
-  const { gujreraBlocked, setMaxInFlight, totalApiCalls, totalRetryWaitMs } = await import("../packages/api/src/rera/gujrera.ts");
+  const { gujreraBlocked, setMaxInFlight, totalApiCalls, totalFailures, totalRetryWaitMs } = await import("../packages/api/src/rera/gujrera.ts");
   setMaxInFlight(MAX_IN_FLIGHT);
   const { saveDetail, projectsNeedingDetail, getDetailMeta } = await import("../packages/api/src/rera/store.ts");
   const { closeDb, db } = await import("../packages/db/src/index.ts");
@@ -108,6 +108,10 @@ async function main() {
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
     if (gujreraBlocked()) console.error("GujRERA is unreachable from this network: stopped early.");
     console.log(`saved ${saved} of ${done} attempted in ${duration(Date.now() - startedAt)}, ${totalApiCalls()} API calls, retry waits ${duration(totalRetryWaitMs())}`);
+    // Exit 75 ("try again later") when the run stopped early, or when projects went unsaved because requests
+    // failed. Unsaved projects stay due, so a rerun picks them up. scripts/sync-gujrera.ts relies on this.
+    const stoppedEarly = gujreraBlocked() || struggling || done < todo.length;
+    if (stoppedEarly || (saved < done && totalFailures() > 0)) process.exitCode = 75;
   } finally {
     await closeDb();
   }

@@ -26,7 +26,7 @@ async function main() {
   const custom = args.filter((a) => !a.startsWith("--"));
   const queries = custom.length ? custom : DEFAULT_QUERIES;
 
-  const { setResponseSink } = await import("../packages/api/src/rera/gujrera.ts");
+  const { setResponseSink, totalFailures } = await import("../packages/api/src/rera/gujrera.ts");
   const { archive } = await import("./gujrera-archive.ts");
   setResponseSink(archive);
   // Imported after dotenv so @niveshghar/env sees DATABASE_URL.
@@ -43,8 +43,16 @@ async function main() {
       }
     }
     const { projects, flagged, unlocated } = await fetchProjects(queries, console.log, { expand: !custom.length });
-    await upsertProjects(projects);
-    console.log(`upserted ${projects.length} projects (${unlocated} without map location, ${flagged} with bad coordinates)`);
+    const { inserted, updated } = await upsertProjects(projects);
+    console.log(
+      `upserted ${projects.length} projects: ${inserted} new to the database, ${updated} updated ` +
+        `(${unlocated} without map location, ${flagged} with bad coordinates)`,
+    );
+    // A failed search or map call leaves the list short. Exit 75 so scripts/sync-gujrera.ts runs it again.
+    if (totalFailures() > 0) {
+      console.error(`${totalFailures()} GujRERA requests failed: the list may be incomplete, rerun with --force`);
+      process.exitCode = 75;
+    }
   } finally {
     await closeDb();
   }

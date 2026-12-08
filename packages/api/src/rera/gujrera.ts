@@ -51,6 +51,13 @@ export const totalRetryWaitMs = () => retryWaitMs;
 let apiCalls = 0;
 export const totalApiCalls = () => apiCalls;
 
+/**
+ * Requests that came back null because GujRERA could not be reached or kept failing, not because a project
+ * lacks the data (404/5xx). Bulk scripts read it to tell "nothing there" from "try again later".
+ */
+let failures = 0;
+export const totalFailures = () => failures;
+
 /** A ceiling on requests open at once, for the bulk scripts. A browser fetches one project and needs none. */
 let maxInFlight = Number.POSITIVE_INFINITY;
 let inFlight = 0;
@@ -79,7 +86,10 @@ function timeoutSignal(ms: number): AbortSignal {
 
 async function call<T>(path: string, init: RequestInit, attempts: number): Promise<T | null> {
   if (source) return (source(path, init.body ? JSON.parse(String(init.body)) : undefined) as T | null) ?? null;
-  if (gujreraBlocked()) return null;
+  if (gujreraBlocked()) {
+    failures++;
+    return null;
+  }
   for (let i = 0; i < attempts; i++) {
     try {
       await acquire();
@@ -104,9 +114,11 @@ async function call<T>(path: string, init: RequestInit, attempts: number): Promi
       if (code === "UND_ERR_CONNECT_TIMEOUT") {
         if (!gujreraBlocked()) console.warn(`[gujrera] unreachable (connect timeout), pausing calls for 5 min`);
         blockedUntil = Date.now() + BLOCK_MS;
+        failures++;
         return null;
       }
       if (i === attempts - 1) {
+        failures++;
         // Node's fetch hides the real reason in `cause` (ETIMEDOUT, ECONNRESET, ENOTFOUND, ...).
         const cause = (e as { cause?: { code?: string; message?: string } }).cause;
         console.warn(`[gujrera] failed ${path}: ${(e as Error).message}${cause ? ` (${cause.code ?? cause.message})` : ""}`);
