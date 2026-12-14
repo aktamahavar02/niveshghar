@@ -225,6 +225,12 @@ The web and server targets are configured for Vercel by the selected Better-T-St
 pnpm build
 ```
 
+## Project Maintainer
+
+**Current Maintainer:** Akta Mahavar
+
+This project is currently maintained and actively developed by Akta Mahavar. The original project history and contributor credits are preserved to acknowledge previous contributions.
+
 ## Contributing
 
 1. Create a branch from the main development branch.
