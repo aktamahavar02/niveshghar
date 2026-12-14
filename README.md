@@ -80,7 +80,7 @@ corepack prepare pnpm@latest --activate
 ### Installation
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/aktamahavar02/niveshghar.git
 cd niveshghar
 pnpm install
 ```
